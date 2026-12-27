@@ -3,9 +3,9 @@ import { expect, type Page, test } from '@playwright/test';
 import { PORTS } from '../../playwright.config.ts';
 import { mobile } from './helpers.ts';
 
-const ADMIN = `http://localhost:${PORTS.admin}`;
-const CARD = `http://localhost:${PORTS.card}`;
-const API = `http://localhost:${PORTS.api}/v1`;
+const ADMIN = `http://localhost:${PORTS.site}`;
+const CARD = `http://localhost:${PORTS.site}`;
+const API = `http://localhost:${PORTS.site}/v1`;
 const PASSWORD = 'senha-ficticia-123';
 const PHONE = '11900000001';
 
@@ -226,7 +226,7 @@ test('pausar bloqueia novas entradas e preserva o cartão de quem já participa'
   await expect(visitor.getByRole('heading', { name: 'Este clube não está disponível' })).toBeVisible();
   await audit(visitor, 'cliente-indisponivel');
   await visitor.context().close();
-  await customer.goto(CARD);
+  await customer.goto(`${CARD}/cartoes`);
   await customer.getByRole('link', { name: 'Abrir cartão de Barbearia Exemplo' }).click();
   await expect(customer.getByRole('heading', { name: 'Histórico' })).toBeVisible();
 });

@@ -9,7 +9,7 @@ Depende do proprietário:
 - [ ] Provedor do código de acesso (SMS ou WhatsApp) e de e-mail. Sem eles a produção não inicia.
 - [ ] Revisão jurídica dos termos, do aviso de privacidade, dos prazos de retenção e do cashback. Ver [dados pessoais](../security/lgpd.md).
 - [ ] Revisão contábil do cashback.
-- [ ] Domínios, DNS e certificados. O curinga atual não cobre `api.club.adapterco.com.br`.
+- [ ] Certificado de `club.adapterco.com.br` na VPS. O DNS já aponta para o Cloudflare.
 - [ ] Autorização para usar o VPS, com espaço e memória conferidos.
 - [ ] Planos, preços, dias de avaliação e de tolerância. Até lá, todas as empresas têm acesso completo.
 - [ ] Identidade visual final.
@@ -19,11 +19,11 @@ Pode ficar para depois do piloto, com o recurso desligado: WhatsApp, Apple Walle
 ## 2. Staging
 
 1. Coloque o projeto em um repositório Git privado e confirme que o CI passa inteiro.
-2. Publique as imagens com uma tag nova. As imagens do painel e do cartão guardam o endereço da API: gere uma por ambiente.
-3. Siga o [deploy](../operations/README.md) com projeto, aliases, domínios, banco e segredos próprios de staging. Use só dados fictícios.
+2. Confirme que o CI passou e publicou as imagens.
+3. Siga o [deploy na VPS](../operations/README.md#deploy-na-vps-com-traefik), em `club.adapterco.com.br`. Use só dados fictícios.
 4. Mantenha `OTP_PROVIDER=dev` e `EMAIL_PROVIDER=dev`. Os códigos aparecem em `/plataforma/operacao`, só para a administração.
 5. Cadastre-se no painel, rode `platform:admin` e ligue a verificação em duas etapas.
-6. Confira o IP: erre a senha de dois aparelhos em redes diferentes e veja se os limites são separados. Se não forem, ajuste `TRUST_PROXY_HOPS`.
+6. Confira o IP: erre a senha de dois aparelhos em redes diferentes e veja se os limites são separados. Se não forem, o Traefik não está vendo o IP do Cloudflare; confira a [ADR 0009](../adr/0009-traefik-dominio-unico.md).
 7. Rode a cópia de segurança e o ensaio de restauração.
 8. Reinicie o Redis, o worker e a API durante o uso. Nada pode se perder nem duplicar.
 
@@ -49,7 +49,7 @@ Para gravar a tag, copie a URL em QR Code e NFC e grave como endereço, com qual
 Só depois de staging aprovado e com autorização por escrito.
 
 - [ ] Cópia de segurança feita e restaurada no mesmo dia.
-- [ ] `.env.production` a partir de [`infra/env.production.example`](../../infra/env.production.example), com permissão 600 e segredos novos.
+- [ ] `.env` com `APP_ENV=production`, provedores reais, permissão 600 e segredos novos.
 - [ ] Alertas de [`infra/monitoring/alerts.yml`](../../infra/monitoring/alerts.yml) ligados e um disparo de teste recebido.
 - [ ] Duas pessoas com acesso à administração, ambas com verificação em duas etapas.
 - [ ] Contato para incidentes e para pedidos de dados pessoais definidos.

@@ -11,6 +11,8 @@ const config: NextConfig = {
   outputFileTracingRoot: path.resolve(import.meta.dirname, '../..'),
   turbopack: { root: path.resolve(import.meta.dirname, '../..') },
   poweredByHeader: false,
+  // Painel e cartão dividem o domínio: sem isto, os dois disputariam /_next.
+  ...(!dev && { assetPrefix: '/cartao-assets' }),
   ...(process.env.NEXT_OUTPUT === 'standalone' && { output: 'standalone' as const }),
   // O E2E compila em pasta própria: a URL da API entra no bundle.
   distDir: process.env.NEXT_DIST_DIR ?? '.next',

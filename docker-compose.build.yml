@@ -1,0 +1,11 @@
+# Só para o GitHub Actions: acrescenta a construção ao docker-compose.prod.yml.
+# Na VPS este arquivo não é usado. Sem "build", o Compose de lá só baixa imagens prontas e nunca constrói.
+x-web: &web { NEXT_PUBLIC_API_URL: "https://${CLUB_DOMAIN}" }
+
+services:
+  adapter-club-migrate: { build: { context: ., dockerfile: infra/docker/Dockerfile, target: migrate } }
+  adapter-club-api: { build: { context: ., dockerfile: infra/docker/Dockerfile, target: api } }
+  adapter-club-worker: { build: { context: ., dockerfile: infra/docker/Dockerfile, target: worker } }
+  # O domínio entra no código que vai para o navegador: outro domínio exige outras imagens.
+  adapter-club-admin: { build: { context: ., dockerfile: infra/docker/Dockerfile, target: admin, args: *web } }
+  adapter-club-card: { build: { context: ., dockerfile: infra/docker/Dockerfile, target: card, args: *web } }

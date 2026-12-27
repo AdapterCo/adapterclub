@@ -1,67 +1,172 @@
-# Proposta para o VPS. Não executar sem autorização e sem seguir docs/operations/README.md.
-# Staging no mesmo servidor: use -p adapter-club-staging, CLUB_ALIAS=adapter-club-staging e CLUB_ENV_FILE=.env.staging.
-# Nenhuma porta é publicada: o gateway existente chega pelos aliases em proxy_network.
-name: adapter-club
+# Adapter Club na VPS, atrás do Traefik que já existe. Passo a passo: docs/operations/README.md.
+# Os valores vêm do .env desta pasta, criado por infra/vps/preparar.sh.
+#
+# Para não afetar as outras aplicações:
+# - nenhuma porta é publicada;
+# - a rede do Traefik é externa: o Compose só entra nela, nunca a cria nem remove;
+# - os serviços têm nome único. O Compose publica esse nome na rede compartilhada, e um "api" ou "redis" aqui
+#   poderia receber o tráfego de outro projeto;
+# - cada container tem limite de memória, 1,6 GB no total. A VPS não tem swap;
+# - nada é construído aqui: as imagens vêm prontas do GitHub (docker-compose.build.yml).
+name: ${CLUB_NAME:-adapter-club}
 
 x-defaults: &defaults
   restart: unless-stopped
   logging: { driver: json-file, options: { max-size: 10m, max-file: "5" } }
   security_opt: ["no-new-privileges:true"]
 
+x-env: &env
+  APP_ENV: ${APP_ENV:?defina}
+  LOG_LEVEL: ${LOG_LEVEL:-info}
+  DATABASE_URL: postgresql://club_runtime:${CLUB_DB_RUNTIME_PASSWORD:?defina}@${CLUB_NAME:-adapter-club}-postgres:5432/adapter_club
+  REDIS_URL: redis://${CLUB_NAME:-adapter-club}-redis:6379
+  API_PORT: 4000
+  API_URL: https://${CLUB_DOMAIN:?defina}
+  ADMIN_URL: https://${CLUB_DOMAIN}
+  CARD_URL: https://${CLUB_DOMAIN}
+  SESSION_SECRET: ${SESSION_SECRET:?defina}
+  CREDENTIALS_KEY: ${CREDENTIALS_KEY:?defina}
+  OTP_PROVIDER: ${OTP_PROVIDER:?defina}
+  EMAIL_PROVIDER: ${EMAIL_PROVIDER:?defina}
+  METRICS_TOKEN: ${METRICS_TOKEN:-}
+  WHATSAPP_PROVIDER: ${WHATSAPP_PROVIDER:-off}
+  WHATSAPP_APP_SECRET: ${WHATSAPP_APP_SECRET:-}
+  WHATSAPP_VERIFY_TOKEN: ${WHATSAPP_VERIFY_TOKEN:-}
+  APPLE_WALLET_PROVIDER: ${APPLE_WALLET_PROVIDER:-off}
+  APPLE_PASS_TYPE_ID: ${APPLE_PASS_TYPE_ID:-}
+  APPLE_TEAM_ID: ${APPLE_TEAM_ID:-}
+  APPLE_PASS_CERT_FILE: ${APPLE_PASS_CERT_FILE:-}
+  APPLE_PASS_KEY_FILE: ${APPLE_PASS_KEY_FILE:-}
+  APPLE_PASS_KEY_PASSPHRASE: ${APPLE_PASS_KEY_PASSPHRASE:-}
+  APPLE_WWDR_CERT_FILE: ${APPLE_WWDR_CERT_FILE:-}
+  GOOGLE_WALLET_PROVIDER: ${GOOGLE_WALLET_PROVIDER:-off}
+  GOOGLE_WALLET_ISSUER_ID: ${GOOGLE_WALLET_ISSUER_ID:-}
+  GOOGLE_WALLET_CREDENTIALS_FILE: ${GOOGLE_WALLET_CREDENTIALS_FILE:-}
+  BILLING_PROVIDER: ${BILLING_PROVIDER:-off}
+  BILLING_WEBHOOK_SECRET: ${BILLING_WEBHOOK_SECRET:-}
+  STORAGE_DIR: /data/files
+  # O Traefik é o único proxy de confiança. O IP do visitante vem do Cloudflare.
+  TRUST_PROXY_HOPS: 1
+  TRUST_CLOUDFLARE: "${TRUST_CLOUDFLARE:-true}"
+
 services:
-  postgres:
+  adapter-club-postgres:
     <<: *defaults
     image: postgres:17-alpine
+    container_name: ${CLUB_NAME:-adapter-club}-postgres
+    mem_limit: 384m
     environment:
       POSTGRES_USER: club_owner
       POSTGRES_DB: adapter_club
       POSTGRES_PASSWORD: ${CLUB_DB_OWNER_PASSWORD:?defina}
     volumes: [club_postgres:/var/lib/postgresql/data]
     networks: [internal]
+    labels: ["traefik.enable=false"]
     healthcheck: { test: ["CMD-SHELL", "pg_isready -U club_owner -d adapter_club"], interval: 10s, retries: 12 }
-  redis:
+
+  adapter-club-redis:
     <<: *defaults
     image: redis:8-alpine
-    command: ["redis-server", "--appendonly", "yes", "--maxmemory-policy", "noeviction"]
+    container_name: ${CLUB_NAME:-adapter-club}-redis
+    mem_limit: 96m
+    command: ["redis-server", "--appendonly", "yes", "--maxmemory", "64mb", "--maxmemory-policy", "noeviction"]
     volumes: [club_redis:/data]
     networks: [internal]
+    labels: ["traefik.enable=false"]
     healthcheck: { test: ["CMD", "redis-cli", "ping"], interval: 10s, retries: 12 }
-  migrate:
-    image: ${CLUB_REGISTRY:?defina}/adapter-club-migrate:${CLUB_TAG:?defina}
+
+  # Só roda quando chamado: docker compose run --rm adapter-club-migrate
+  adapter-club-migrate:
+    image: ${CLUB_REGISTRY:-ghcr.io/adapterco}/adapter-club-migrate:${CLUB_TAG:?defina}
     profiles: [migrate]
+    mem_limit: 512m
     environment:
-      MIGRATION_DATABASE_URL: ${MIGRATION_DATABASE_URL:?defina}
-      DATABASE_URL: ${DATABASE_URL:?defina}
+      <<: *env
+      MIGRATION_DATABASE_URL: postgresql://club_owner:${CLUB_DB_OWNER_PASSWORD}@${CLUB_NAME:-adapter-club}-postgres:5432/adapter_club
     networks: [internal]
-    depends_on: { postgres: { condition: service_healthy } }
-  api:
+    labels: ["traefik.enable=false"]
+    depends_on: { adapter-club-postgres: { condition: service_healthy } }
+
+  adapter-club-api:
     <<: *defaults
-    image: ${CLUB_REGISTRY}/adapter-club-api:${CLUB_TAG}
-    env_file: ["${CLUB_ENV_FILE:-.env.production}"]
-    environment: { STORAGE_DIR: /data/files }
+    image: ${CLUB_REGISTRY:-ghcr.io/adapterco}/adapter-club-api:${CLUB_TAG}
+    container_name: ${CLUB_NAME:-adapter-club}-api
+    mem_limit: 384m
+    environment: { <<: *env, NODE_OPTIONS: "--max-old-space-size=192" }
     volumes: [club_files:/data/files]
-    networks: { internal: {}, proxy: { aliases: ["${CLUB_ALIAS:-adapter-club}-api"] } }
-    depends_on: { postgres: { condition: service_healthy }, redis: { condition: service_healthy } }
-  worker:
+    networks: [internal, proxy]
+    depends_on: { adapter-club-postgres: { condition: service_healthy }, adapter-club-redis: { condition: service_healthy } }
+    labels:
+      - traefik.enable=true
+      - traefik.docker.network=${TRAEFIK_NETWORK:?defina}
+      - traefik.http.routers.${CLUB_NAME:-adapter-club}-api.rule=Host(`${CLUB_DOMAIN}`) && PathPrefix(`/v1`)
+      - traefik.http.routers.${CLUB_NAME:-adapter-club}-api.priority=1200
+      - traefik.http.routers.${CLUB_NAME:-adapter-club}-api.entrypoints=${TRAEFIK_ENTRYPOINT:?defina}
+      - traefik.http.routers.${CLUB_NAME:-adapter-club}-api.tls=true
+      - traefik.http.routers.${CLUB_NAME:-adapter-club}-api.tls.certresolver=${TRAEFIK_CERTRESOLVER?defina}
+      - traefik.http.routers.${CLUB_NAME:-adapter-club}-api.service=${CLUB_NAME:-adapter-club}-api
+      - traefik.http.services.${CLUB_NAME:-adapter-club}-api.loadbalancer.server.port=4000
+
+  adapter-club-worker:
     <<: *defaults
-    image: ${CLUB_REGISTRY}/adapter-club-worker:${CLUB_TAG}
-    env_file: ["${CLUB_ENV_FILE:-.env.production}"]
-    # egress: WhatsApp, carteiras e webhooks, sem expor o worker ao gateway.
+    image: ${CLUB_REGISTRY:-ghcr.io/adapterco}/adapter-club-worker:${CLUB_TAG}
+    container_name: ${CLUB_NAME:-adapter-club}-worker
+    mem_limit: 256m
+    environment: { <<: *env, NODE_OPTIONS: "--max-old-space-size=128" }
+    # egress: WhatsApp, carteiras e webhooks, sem entrar na rede compartilhada.
     networks: [internal, egress]
-    depends_on: { postgres: { condition: service_healthy }, redis: { condition: service_healthy } }
-  admin:
+    labels: ["traefik.enable=false"]
+    depends_on: { adapter-club-postgres: { condition: service_healthy }, adapter-club-redis: { condition: service_healthy } }
+
+  # Fica com tudo que não for da API nem do cartão.
+  adapter-club-admin:
     <<: *defaults
-    image: ${CLUB_REGISTRY}/adapter-club-admin:${CLUB_TAG}
-    networks: { proxy: { aliases: ["${CLUB_ALIAS:-adapter-club}-admin"] } }
-  card:
+    image: ${CLUB_REGISTRY:-ghcr.io/adapterco}/adapter-club-admin:${CLUB_TAG}
+    container_name: ${CLUB_NAME:-adapter-club}-admin
+    mem_limit: 256m
+    environment: { NODE_OPTIONS: "--max-old-space-size=128" }
+    networks: [proxy]
+    labels:
+      - traefik.enable=true
+      - traefik.docker.network=${TRAEFIK_NETWORK}
+      - traefik.http.routers.${CLUB_NAME:-adapter-club}-admin.rule=Host(`${CLUB_DOMAIN}`)
+      - traefik.http.routers.${CLUB_NAME:-adapter-club}-admin.priority=1000
+      - traefik.http.routers.${CLUB_NAME:-adapter-club}-admin.entrypoints=${TRAEFIK_ENTRYPOINT}
+      - traefik.http.routers.${CLUB_NAME:-adapter-club}-admin.tls=true
+      - traefik.http.routers.${CLUB_NAME:-adapter-club}-admin.tls.certresolver=${TRAEFIK_CERTRESOLVER}
+      - traefik.http.routers.${CLUB_NAME:-adapter-club}-admin.service=${CLUB_NAME:-adapter-club}-admin
+      - traefik.http.services.${CLUB_NAME:-adapter-club}-admin.loadbalancer.server.port=3000
+      # Rota http: só redireciona para https, em todos os caminhos.
+      - traefik.http.routers.${CLUB_NAME:-adapter-club}-http.rule=Host(`${CLUB_DOMAIN}`)
+      - traefik.http.routers.${CLUB_NAME:-adapter-club}-http.priority=1000
+      - traefik.http.routers.${CLUB_NAME:-adapter-club}-http.entrypoints=${TRAEFIK_ENTRYPOINT_HTTP:?defina}
+      - traefik.http.routers.${CLUB_NAME:-adapter-club}-http.middlewares=${CLUB_NAME:-adapter-club}-https-redirect
+      - traefik.http.routers.${CLUB_NAME:-adapter-club}-http.service=${CLUB_NAME:-adapter-club}-admin
+      - traefik.http.middlewares.${CLUB_NAME:-adapter-club}-https-redirect.redirectscheme.scheme=https
+      - traefik.http.middlewares.${CLUB_NAME:-adapter-club}-https-redirect.redirectscheme.permanent=true
+
+  # /c/ é o endereço permanente do QR Code e do NFC. As mesmas regras estão em tests/e2e/server.ts.
+  adapter-club-card:
     <<: *defaults
-    image: ${CLUB_REGISTRY}/adapter-club-card:${CLUB_TAG}
-    environment: { API_INTERNAL_URL: "http://${CLUB_ALIAS:-adapter-club}-api:4000" }
-    networks: { proxy: { aliases: ["${CLUB_ALIAS:-adapter-club}-card"] } }
+    image: ${CLUB_REGISTRY:-ghcr.io/adapterco}/adapter-club-card:${CLUB_TAG}
+    container_name: ${CLUB_NAME:-adapter-club}-card
+    mem_limit: 256m
+    environment: { NODE_OPTIONS: "--max-old-space-size=128", API_INTERNAL_URL: "http://${CLUB_NAME:-adapter-club}-api:4000" }
+    networks: [proxy]
+    labels:
+      - traefik.enable=true
+      - traefik.docker.network=${TRAEFIK_NETWORK}
+      - traefik.http.routers.${CLUB_NAME:-adapter-club}-card.rule=Host(`${CLUB_DOMAIN}`) && (PathPrefix(`/c/`) || PathPrefix(`/cartoes`) || PathPrefix(`/cartao-assets/`) || Path(`/manifest.webmanifest`))
+      - traefik.http.routers.${CLUB_NAME:-adapter-club}-card.priority=1100
+      - traefik.http.routers.${CLUB_NAME:-adapter-club}-card.entrypoints=${TRAEFIK_ENTRYPOINT}
+      - traefik.http.routers.${CLUB_NAME:-adapter-club}-card.tls=true
+      - traefik.http.routers.${CLUB_NAME:-adapter-club}-card.tls.certresolver=${TRAEFIK_CERTRESOLVER}
+      - traefik.http.routers.${CLUB_NAME:-adapter-club}-card.service=${CLUB_NAME:-adapter-club}-card
+      - traefik.http.services.${CLUB_NAME:-adapter-club}-card.loadbalancer.server.port=3000
 
 networks:
   internal: { internal: true }
   egress: {}
-  proxy: { external: true, name: proxy_network }
+  proxy: { external: true, name: "${TRAEFIK_NETWORK}" }
 
 volumes: { club_postgres: {}, club_redis: {}, club_files: {} }

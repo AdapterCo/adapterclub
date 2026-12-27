@@ -46,6 +46,8 @@ const schema = z
     STORAGE_DRIVER: z.enum(['local']).default('local'),
     STORAGE_DIR: z.string().default('.dev/storage'),
     TRUST_PROXY_HOPS: z.coerce.number().int().min(0).default(0),
+    /** Usa o IP informado pelo Cloudflare, e só quando a conexão veio de um endereço dele. */
+    TRUST_CLOUDFLARE: z.enum(['true', 'false']).default('false').transform((v) => v === 'true'),
   })
   .superRefine((env, ctx) => {
     const fail = (path: string, message: string) => ctx.addIssue({ code: 'custom', path: [path], message });

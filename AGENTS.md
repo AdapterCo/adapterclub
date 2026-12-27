@@ -11,6 +11,7 @@ O andamento está em [`docs/plano.md`](docs/plano.md) e as decisões técnicas e
 - Todos os módulos da seção 3 são obrigatórios. As fases definem ordem, não exclusão.
 - Tela sem backend real não entra na navegação. Módulo de fase futura não aparece como pronto.
 - Integração com o Adapter One está fora do escopo, por decisão do proprietário em 27/12/2026, mesmo que a especificação a cite.
+- Deploy atrás do Traefik existente, em um só domínio (`club.adapterco.com.br`), por decisão do proprietário em 27/12/2026. Substitui o Nginx e os subdomínios da especificação. Ver [ADR 0009](docs/adr/0009-traefik-dominio-unico.md).
 
 ## Invariantes (não quebrar)
 

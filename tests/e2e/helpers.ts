@@ -2,9 +2,9 @@ import AxeBuilder from '@axe-core/playwright';
 import { type Browser, expect, type Page } from '@playwright/test';
 import { BROWSER, PORTS } from '../../playwright.config.ts';
 
-export const ADMIN = `http://localhost:${PORTS.admin}`;
-export const CARD = `http://localhost:${PORTS.card}`;
-const API = `http://localhost:${PORTS.api}/v1`;
+export const ADMIN = `http://localhost:${PORTS.site}`;
+export const CARD = `http://localhost:${PORTS.site}`;
+const API = `http://localhost:${PORTS.site}/v1`;
 
 /** WCAG, rolagem horizontal e foto da tela para revisão. */
 export async function audit(page: Page, name: string) {

@@ -9,7 +9,7 @@ import { ADMIN, audit, join, login, mobile, send } from './helpers.ts';
 
 test.describe.configure({ mode: 'serial' });
 
-const API = `http://localhost:${PORTS.api}/v1`;
+const API = `http://localhost:${PORTS.site}/v1`;
 const PHONE = '11955550601';
 let owner: Page;
 let admin: Page;

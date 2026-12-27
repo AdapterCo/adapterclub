@@ -134,7 +134,7 @@ export default function CardPage({ params }: { params: Promise<{ id: string }> }
   const { data: card, error, reload } = useApi<CardDetail>(`/me/cards/${id}`);
   const [identifying, setIdentifying] = useState(false);
   const signedOut = error?.status === 401;
-  useEffect(() => { if (signedOut) router.replace('/'); }, [signedOut, router]);
+  useEffect(() => { if (signedOut) router.replace('/cartoes'); }, [signedOut, router]);
   // Atualiza ao voltar para a tela: o carimbo é dado no aparelho da equipe.
   useEffect(() => {
     const refresh = () => { if (document.visibilityState === 'visible') reload(); };
@@ -142,7 +142,7 @@ export default function CardPage({ params }: { params: Promise<{ id: string }> }
     return () => document.removeEventListener('visibilitychange', refresh);
   }, [reload]);
 
-  if (!card) return error && !signedOut ? <div className="grid gap-4"><Failure error={error} retry={reload} /><Link href="/">Ver meus cartões</Link></div> : <Loading />;
+  if (!card) return error && !signedOut ? <div className="grid gap-4"><Failure error={error} retry={reload} /><Link href="/cartoes">Ver meus cartões</Link></div> : <Loading />;
   const { branding, name } = card.establishment;
   const ready = card.grants.filter((g) => g.status === 'available' || g.status === 'reserved');
   const past = card.grants.filter((g) => g.status !== 'available' && g.status !== 'reserved');
@@ -150,7 +150,7 @@ export default function CardPage({ params }: { params: Promise<{ id: string }> }
     <div className="grid gap-8">
       <div className="flex items-center justify-between gap-3">
         <h1 className="text-2xl">Olá, {card.name.split(' ')[0]}</h1>
-        <Link href="/" className="inline-flex min-h-11 items-center underline underline-offset-4">Meus cartões</Link>
+        <Link href="/cartoes" className="inline-flex min-h-11 items-center underline underline-offset-4">Meus cartões</Link>
       </div>
       <Failure error={error} retry={reload} />
       <div className="grid gap-4">

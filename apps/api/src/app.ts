@@ -18,6 +18,7 @@ import { AttendanceController, AttendanceService } from './attendance.ts';
 import { CustomerAuthController, StaffAuthController } from './auth.ts';
 import { CampaignsController, SendReportController } from './campaigns.ts';
 import { ProgramsController, RewardsController } from './catalog.ts';
+import { cloudflareClientIp } from './client-ip.ts';
 import { ApiException, ENV, type Env } from './core.ts';
 import { CouponsController } from './coupons.ts';
 import { AlertsController, CustomerCrmController, PrivacyController, SegmentsController, TagsController } from './crm.ts';
@@ -96,6 +97,7 @@ export async function createApp(env: Env) {
   const app = await NestFactory.create<NestExpressApplication>(AppModule, { logger: env.LOG_LEVEL === 'silent' ? false : ['error', 'warn'], abortOnError: false });
   const metrics = app.get(Metrics);
   app.set('trust proxy', env.TRUST_PROXY_HOPS);
+  if (env.TRUST_CLOUDFLARE) app.use(cloudflareClientIp);
   app.disable('x-powered-by');
   app.use(helmet());
   app.use((req: ClubRequest, res: Response, next: NextFunction) => {

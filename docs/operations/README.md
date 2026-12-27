@@ -1,6 +1,6 @@
 # Operação
 
-> As imagens e o Compose local passaram no CI em 27/12/2026. O `docker-compose.prod.yml` e o Nginx **nunca foram executados**. Valide em staging antes de produção.
+> As imagens e o Compose local passaram no CI em 27/12/2026. O `docker-compose.prod.yml` com Traefik tem ensaio próprio no CI, mas ainda **não rodou na VPS**.
 
 Deploy, DNS, certificados e qualquer mudança no VPS dependem de autorização do proprietário.
 
@@ -19,7 +19,7 @@ pnpm platform:admin pessoa@empresa.com
 pnpm platform:admin pessoa@empresa.com --remover
 ```
 
-Em produção, a imagem `migrate` tem o comando: `docker compose -f docker-compose.prod.yml run --rm migrate node --run platform:admin -- pessoa@empresa.com`. Depois, a área fica em `/plataforma`.
+Na VPS: `docker compose run --rm adapter-club-migrate node --run platform:admin -- pessoa@empresa.com`. Depois, a área fica em `/plataforma`.
 
 Quem perder o aparelho e os códigos de recuperação precisa deste comando, depois de confirmar a identidade por outro meio:
 
@@ -30,39 +30,62 @@ pnpm staff:mfa-reset pessoa@empresa.com
 ## Compose
 
 - Local: `docker compose up -d postgres redis` sobe só as dependências, em `127.0.0.1`. `docker compose --profile app up -d --build` sobe tudo.
-- Produção: `docker-compose.prod.yml` usa imagens com tag imutável, não publica portas e entra na rede `proxy_network` já existente, que o Compose nunca cria nem remove.
+- VPS: `docker-compose.prod.yml`, atrás do Traefik. Não publica portas e entra na rede do Traefik, que o Compose nunca cria nem remove. O `.env` criado por `preparar.sh` já aponta para ele.
 
-## Teste rápido no VPS, sem domínio
+## Deploy na VPS com Traefik
 
-Usa o Compose local, com simuladores e dados fictícios. Tudo fica em `127.0.0.1` e o acesso é por túnel SSH. Não toca no gateway nem em `proxy_network`. Não coloque dados reais aqui: as senhas são de desenvolvimento.
+Endereço único: `https://club.adapterco.com.br`. As decisões estão na [ADR 0009](../adr/0009-traefik-dominio-unico.md). O Traefik do Easypanel não é reiniciado nem reconfigurado em nenhum passo, e **nada é construído na VPS**, que não tem swap.
 
-As portas 3000, 3001, 4000, 6379 e 54329 precisam estar livres. A construção consome bastante memória e processador, então faça fora do horário de pico.
+O CI publica as imagens em `ghcr.io/adapterco` só quando todas as verificações passam. A tag são os 12 primeiros caracteres do commit. Espere o CI ficar verde antes de começar. Se os pacotes nascerem privados, torne-os públicos nas configurações de cada um, ou rode `docker login ghcr.io` na VPS com um token que só leia pacotes.
+
+**1. Confira a memória e anote o que está no ar.** Continue só com pelo menos 1,8 GB em `available`:
 
 ```bash
-ss -ltn | grep -E ':(3000|3001|4000|6379|54329) '   # precisa sair vazio
-git clone https://github.com/AdapterCo/adapterclub.git && cd adapterclub
-docker compose --profile app up -d --build
-docker compose --profile app ps
-docker compose --profile app run --rm migrate node --run db:seed
+free -h
+docker ps --format '{{.Names}} {{.State}}' | sort > ~/antes-do-club.txt
 ```
 
-No computador: `ssh -L 3000:localhost:3000 -L 3001:localhost:3001 -L 4000:localhost:4000 usuario@servidor`, e abra http://localhost:3000. Para parar, `docker compose --profile app stop`.
+**2. Baixe o projeto e crie o `.env`,** com segredos novos:
 
-## Deploy no VPS
+```bash
+git clone https://github.com/AdapterCo/adapterclub.git && cd adapterclub
+bash infra/vps/preparar.sh
+```
 
-1. Faça backup do banco e anote a tag atual.
-2. Registre a saúde dos serviços vizinhos: Vitdoor, PixelVec, Seller e Adapter One.
-3. Confira redes, aliases e portas reais. `adapter-club-*` precisa ser único.
-4. Envie as imagens com a nova tag e defina `CLUB_TAG`.
-5. Rode as migrations: `docker compose -f docker-compose.prod.yml run --rm migrate`.
-6. Suba e espere `healthy`: `docker compose -f docker-compose.prod.yml up -d`.
-7. Na primeira vez, copie `infra/nginx/adapter-club.conf` como arquivo novo, ajustando os certificados.
-8. Rode `nginx -t`. Só se passar, faça reload gracioso.
-9. Repita a verificação dos vizinhos.
+**3. Baixe as imagens e suba:**
 
-**Reverter:** volte `CLUB_TAG` à versão anterior e suba de novo. Se o problema for o Nginx, remova só o arquivo do Club, rode `nginx -t` e recarregue. Migrations devem ser compatíveis com a versão anterior; mudança irreversível precisa de aprovação.
+```bash
+docker compose --profile migrate pull
+docker compose run --rm adapter-club-migrate
+docker compose up -d --wait
+```
 
-**Certificado:** o curinga `*.adapterco.com.br` não cobre `api.club.adapterco.com.br`.
+**4. Confira** se nada mudou nos vizinhos e se o Club responde. O primeiro comando não deve mostrar diferença fora das linhas `adapter-club`:
+
+```bash
+docker ps --format '{{.Names}} {{.State}}' | sort | diff ~/antes-do-club.txt -
+curl -s https://club.adapterco.com.br/v1/health/ready
+```
+
+**5. Libere a administração:** cadastre-se no painel e rode o comando de [administrador](#administrador-da-plataforma).
+
+**Certificado:** o erro 526 do Cloudflare quer dizer que a VPS ainda não entregou um certificado válido para o nome. O Club pede o dele ao mesmo `letsencrypt` das outras aplicações. Se o erro continuar depois de alguns minutos, veja o motivo no log do Traefik antes de mudar qualquer coisa.
+
+**Atualizar:** faça uma cópia de segurança, anote o `CLUB_TAG` atual, espere o CI e rode:
+
+```bash
+git pull
+sed -i "s/^CLUB_TAG=.*/CLUB_TAG=$(git rev-parse HEAD | cut -c1-12)/" .env
+docker compose --profile migrate pull
+docker compose run --rm adapter-club-migrate
+docker compose up -d --wait
+```
+
+**Reverter:** volte o `CLUB_TAG` anterior no `.env` e rode `docker compose up -d --wait`. Migrations devem ser compatíveis com a versão anterior; mudança irreversível precisa de aprovação.
+
+**Tirar do ar:** `docker compose stop`, nesta pasta. Só os containers do Club param.
+
+**Outro ambiente na mesma VPS:** exige outra pasta, `CLUB_NAME` e `CLUB_DOMAIN` próprios, imagens construídas para esse domínio e memória livre.
 
 **Nunca:** `docker system prune`, `docker compose down -v` ou alterar recursos de outros projetos.
 
@@ -80,7 +103,7 @@ Agende a cópia uma vez por dia, na pasta do projeto, com aviso em caso de falha
 
 - Banco e volume `club_files` juntos, com 7 cópias diárias, 4 semanais e 6 mensais. O prazo precisa combinar com o de exclusão de dados.
 - Ensaio mensal e antes de cada migration.
-- Segredos do `.env.production` não entram na cópia. Guarde `CREDENTIALS_KEY` e `SESSION_SECRET` em cofre: sem elas, segundo fator, tokens e webhooks precisam ser refeitos.
+- Segredos do `.env` não entram na cópia. Guarde `CREDENTIALS_KEY` e `SESSION_SECRET` em cofre: sem elas, segundo fator, tokens e webhooks precisam ser refeitos.
 
 **Desastre:** suba um PostgreSQL novo e vazio, crie `club_app`, restaure com `pg_restore`, rode `verify.sql`, depois as migrations, e só então API e worker. O worker retoma vencimentos, filas e exportações sozinho. Repita as exclusões de dados feitas depois da cópia e avise as empresas do período perdido.
 
@@ -98,7 +121,7 @@ O papel `club_app` é criado pela migration. Em servidor novo, crie-o antes do `
 | Rotinas do worker | `/plataforma/operacao`, e a saúde do container |
 | Erros | logs JSON com `requestId`, sem dados pessoais |
 
-Bloqueie `/v1/health/metrics` no Nginx se o coletor estiver na mesma rede.
+As métricas ficam no endereço público, protegidas só pelo token. Sem `METRICS_TOKEN`, a rota não existe.
 
 ## Incidentes
 

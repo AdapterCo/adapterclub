@@ -6,6 +6,7 @@ umask 077
 
 : "${BACKUP_DIR:?defina BACKUP_DIR}" "${BACKUP_PASSPHRASE_FILE:?defina BACKUP_PASSPHRASE_FILE}"
 COMPOSE_FILE="${CLUB_COMPOSE_FILE:-docker-compose.prod.yml}"
+SERVICE_PREFIX="${CLUB_SERVICE_PREFIX-adapter-club-}"
 KEEP_DAILY="${KEEP_DAILY:-7}" KEEP_WEEKLY="${KEEP_WEEKLY:-4}" KEEP_MONTHLY="${KEEP_MONTHLY:-6}"
 [ -s "$BACKUP_PASSPHRASE_FILE" ] || { echo "Arquivo de senha vazio ou ausente." >&2; exit 1; }
 
@@ -19,11 +20,11 @@ work="$BACKUP_DIR/.incompleto-$stamp"
 mkdir "$work"
 trap 'rm -rf "$work"' EXIT
 
-compose exec -T postgres pg_dump --username club_owner --dbname adapter_club --format=custom | encrypt "$work/banco.dump.gpg"
-compose exec -T api tar -C /data/files -cf - . | encrypt "$work/arquivos.tar.gpg"
+compose exec -T "${SERVICE_PREFIX}postgres" pg_dump --username club_owner --dbname adapter_club --format=custom | encrypt "$work/banco.dump.gpg"
+compose exec -T "${SERVICE_PREFIX}api" tar -C /data/files -cf - . | encrypt "$work/arquivos.tar.gpg"
 
 # Um arquivo que não abre não conta como cópia.
-decrypt "$work/banco.dump.gpg" | compose exec -T postgres pg_restore --list >/dev/null
+decrypt "$work/banco.dump.gpg" | compose exec -T "${SERVICE_PREFIX}postgres" pg_restore --list >/dev/null
 decrypt "$work/arquivos.tar.gpg" | tar -tf - >/dev/null
 (cd "$work" && sha256sum banco.dump.gpg arquivos.tar.gpg > SHA256SUMS)
 mv "$work" "$BACKUP_DIR/$stamp"

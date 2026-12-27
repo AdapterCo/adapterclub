@@ -76,7 +76,7 @@ pnpm test:e2e
 | `packages/db` | Schema, migrations e acesso com RLS |
 | `packages/config` | Validação das variáveis de ambiente |
 | `packages/ui` | Componentes e tokens visuais |
-| `infra` | Docker e Nginx (ainda não testados) |
+| `infra` | Docker, deploy na VPS com Traefik, cópia de segurança e alertas |
 
 ## Documentação
 

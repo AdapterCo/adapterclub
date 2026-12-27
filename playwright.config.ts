@@ -1,7 +1,8 @@
 import { defineConfig, devices } from '@playwright/test';
 
 /** Portas próprias para não disputar com o ambiente de desenvolvimento. */
-export const PORTS = { db: 55432, api: 4100, admin: 3100, card: 3101 };
+/** Os testes usam só `site`, o endereço único que imita o Traefik. */
+export const PORTS = { db: 55432, site: 3100, card: 3101, admin: 3102, api: 4100 };
 
 // chromium (padrão), firefox, webkit, ou chrome e msedge já instalados na máquina.
 export const BROWSER = process.env.E2E_BROWSER ?? 'chromium';
@@ -24,6 +25,6 @@ export default defineConfig({
     launchOptions: executablePath ? { executablePath } : {},
   },
   webServer: {
-    command: 'pnpm exec tsx tests/e2e/server.ts', url: `http://localhost:${PORTS.admin}/entrar`, timeout: 240_000, reuseExistingServer: !process.env.CI, stdout: 'pipe',
+    command: 'pnpm exec tsx tests/e2e/server.ts', url: `http://localhost:${PORTS.site}/entrar`, timeout: 240_000, reuseExistingServer: !process.env.CI, stdout: 'pipe',
   },
 });

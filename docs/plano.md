@@ -354,11 +354,15 @@ As primeiras execuções acharam o que esta máquina não mostrava:
 | No Firefox, o Zod tentava usar `eval`, bloqueado pela CSP | Teste de `eval` desligado no navegador |
 | Falhas conhecidas em `npm` e `pnpm` dentro das imagens, e em `effect` e `mysql2` | Ferramentas retiradas e dependências corrigidas |
 
-Na [execução do commit `a3d4604`](https://github.com/AdapterCo/adapterclub/actions/runs/52156443840), passaram Firefox e WebKit (40 de 40 cada), imagens Docker, dados de exemplo, cópia, restauração e dependências. A disputa do worker foi corrigida depois dela.
+Na [execução do commit `a3d4604`](https://github.com/AdapterCo/adapterclub/actions/runs/52156443840), passaram Firefox e WebKit (40 de 40 cada), imagens Docker, dados de exemplo, cópia, restauração e dependências. A disputa do worker foi corrigida depois dela, e a execução do commit `c12d40c` passou inteira.
+
+### VPS com Traefik, em 27/12/2026
+
+Por decisão do proprietário, o Club usa o Traefik existente e um só endereço, `club.adapterco.com.br`. Ver a [ADR 0009](adr/0009-traefik-dominio-unico.md). As jornadas do navegador passaram a usar um endereço único, com as mesmas rotas, e o CI ensaia o deploy ao lado de outro projeto.
 
 ### Não executado
 
-- Nginx.
+- Deploy na VPS, atrás do Traefik real.
 - NFC, câmera, Safari e leitores de tela em aparelhos reais.
 - Staging, produção, provedores reais e teste de invasão por terceiros.
 - Correção do aviso moderado em `cron-parser`, que depende do BullMQ.

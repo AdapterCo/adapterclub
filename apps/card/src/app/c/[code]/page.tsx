@@ -32,7 +32,7 @@ export default async function EstablishmentPage({ params }: Props) {
       <div className="py-10">
         <h1>{result.state === 'closed' ? 'Este clube não está disponível' : 'Não conseguimos abrir a página'}</h1>
         <p className="mt-3">{result.state === 'closed' ? 'O link pode estar incorreto ou o estabelecimento pausou novas entradas. Pergunte à equipe no local.' : 'Tente de novo em alguns instantes.'}</p>
-        <p className="mt-5">Já participa? <a href="/">Ver meus cartões</a></p>
+        <p className="mt-5">Já participa? <a href="/cartoes">Ver meus cartões</a></p>
       </div>
     );
   }

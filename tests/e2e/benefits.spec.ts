@@ -3,9 +3,9 @@ import { expect, type Page, test } from '@playwright/test';
 import { PORTS } from '../../playwright.config.ts';
 import { PHONE as DEVICE } from './helpers.ts';
 
-const ADMIN = `http://localhost:${PORTS.admin}`;
-const CARD = `http://localhost:${PORTS.card}`;
-const API = `http://localhost:${PORTS.api}/v1`;
+const ADMIN = `http://localhost:${PORTS.site}`;
+const CARD = `http://localhost:${PORTS.site}`;
+const API = `http://localhost:${PORTS.site}/v1`;
 const PHONE = '11900000077';
 
 test.describe.configure({ mode: 'serial' });

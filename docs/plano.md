@@ -342,10 +342,20 @@ Em tela estreita, as tabelas de relatórios e de clientes não rolavam pelo tecl
 
 A primeira execução da suíte teve duas falhas no teste de restauração, por estourar 30 s com outras verificações em paralelo. O limite dele passou a 120 s.
 
+### Primeira execução do CI, em 27/12/2026
+
+Commit `8a66a53`, no [GitHub Actions](https://github.com/AdapterCo/adapterclub/actions/runs/52153295835).
+
+| Tarefa | Resultado |
+|---|---|
+| Lint, tipos, testes com Redis, build e jornadas no Chromium | aprovados |
+| Imagens Docker, subida completa, cópia e ensaio de restauração | aprovados |
+| Varredura das imagens | falhou; pacotes a identificar |
+| Jornadas no Firefox e no WebKit | falharam; causa a identificar |
+
 ### Não executado
 
-- CI, Docker, Nginx e worker com Redis. O `backup.sh` rodou com um Docker simulado; o `restore-drill.sh` nunca rodou.
-- Firefox e WebKit: as versões instaladas são incompatíveis com o Playwright do projeto.
+- Nginx.
 - NFC, câmera, Safari e leitores de tela em aparelhos reais.
 - Staging, produção, provedores reais e teste de invasão por terceiros.
 - Correção dos quatro avisos de dependências, descritos em [segurança](security/README.md).

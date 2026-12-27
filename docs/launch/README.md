@@ -18,7 +18,7 @@ Pode ficar para depois do piloto, com o recurso desligado: WhatsApp, Apple Walle
 
 ## 2. Staging
 
-1. Coloque o projeto em um repositório Git privado e confirme que o CI passa inteiro. Ele nunca foi executado.
+1. Coloque o projeto em um repositório Git privado e confirme que o CI passa inteiro.
 2. Publique as imagens com uma tag nova. As imagens do painel e do cartão guardam o endereço da API: gere uma por ambiente.
 3. Siga o [deploy](../operations/README.md) com projeto, aliases, domínios, banco e segredos próprios de staging. Use só dados fictícios.
 4. Mantenha `OTP_PROVIDER=dev` e `EMAIL_PROVIDER=dev`. Os códigos aparecem em `/plataforma/operacao`, só para a administração.

@@ -1,6 +1,6 @@
 # Operação
 
-> Os arquivos de Docker e Nginx foram escritos, mas **nunca executados**: a máquina de desenvolvimento não tem Docker. Valide em staging antes de produção.
+> As imagens e o Compose local passaram no CI em 27/12/2026. O `docker-compose.prod.yml` e o Nginx **nunca foram executados**. Valide em staging antes de produção.
 
 Deploy, DNS, certificados e qualquer mudança no VPS dependem de autorização do proprietário.
 
@@ -32,6 +32,22 @@ pnpm staff:mfa-reset pessoa@empresa.com
 - Local: `docker compose up -d postgres redis` sobe só as dependências, em `127.0.0.1`. `docker compose --profile app up -d --build` sobe tudo.
 - Produção: `docker-compose.prod.yml` usa imagens com tag imutável, não publica portas e entra na rede `proxy_network` já existente, que o Compose nunca cria nem remove.
 
+## Teste rápido no VPS, sem domínio
+
+Usa o Compose local, com simuladores e dados fictícios. Tudo fica em `127.0.0.1` e o acesso é por túnel SSH. Não toca no gateway nem em `proxy_network`. Não coloque dados reais aqui: as senhas são de desenvolvimento.
+
+As portas 3000, 3001, 4000, 6379 e 54329 precisam estar livres. A construção consome bastante memória e processador, então faça fora do horário de pico.
+
+```bash
+ss -ltn | grep -E ':(3000|3001|4000|6379|54329) '   # precisa sair vazio
+git clone https://github.com/AdapterCo/adapterclub.git && cd adapterclub
+docker compose --profile app up -d --build
+docker compose --profile app ps
+docker compose --profile app run --rm migrate pnpm db:seed
+```
+
+No computador: `ssh -L 3000:localhost:3000 -L 3001:localhost:3001 -L 4000:localhost:4000 usuario@servidor`, e abra http://localhost:3000. Para parar, `docker compose --profile app stop`.
+
 ## Deploy no VPS
 
 1. Faça backup do banco e anote a tag atual.
@@ -52,7 +68,7 @@ pnpm staff:mfa-reset pessoa@empresa.com
 
 ## Backup e restauração
 
-Os scripts existem, mas ainda não rodaram em um servidor. O de cópia foi testado com um Docker simulado; a restauração em Docker roda no CI, que ainda não foi executado. A conferência do banco foi testada com uma cópia feita em uso.
+Os scripts de cópia e de restauração passaram no CI em 27/12/2026, mas ainda não rodaram no VPS.
 
 ```bash
 export BACKUP_DIR=/srv/backup/adapter-club BACKUP_PASSPHRASE_FILE=/etc/adapter-club/backup.key

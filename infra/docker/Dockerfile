@@ -1,4 +1,4 @@
-# Ainda não construído localmente (sem Docker). Validar em staging.
+# Construído no CI. Validar em staging.
 FROM node:24-slim AS base
 RUN apt-get update && apt-get install -y --no-install-recommends openssl ca-certificates && rm -rf /var/lib/apt/lists/*
 RUN npm install -g pnpm@10.13.1

@@ -85,6 +85,10 @@ jobs:
           bash infra/backup/restore-drill.sh "$(ls -d "$BACKUP_DIR"/2*)"
       - name: Procurar falhas graves nas imagens
         run: |
+          failed=0
           for image in $(docker compose --profile app config --images | grep adapter-club); do
-            docker run --rm -v /var/run/docker.sock:/var/run/docker.sock aquasec/trivy:latest image --severity CRITICAL,HIGH --ignore-unfixed --exit-code 1 "$image"
+            docker run --rm -v /var/run/docker.sock:/var/run/docker.sock aquasec/trivy:latest image --quiet --scanners vuln --severity CRITICAL,HIGH --ignore-unfixed --format json "$image" > scan.json
+            found=$(jq -r '[.Results[]? | .Target as $t | .Vulnerabilities[]? | "\(.PkgName) \(.InstalledVersion) -> \(.FixedVersion) (\(.VulnerabilityID), \($t))"] | unique | .[]' scan.json)
+            if [ -n "$found" ]; then failed=1; echo "::error title=$image::$(echo "$found" | head -40 | sed ':a;N;$!ba;s/\n/%0A/g')"; fi
           done
+          exit $failed

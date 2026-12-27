@@ -66,9 +66,10 @@ export async function expireDue(db: Db) {
 
   // Depois das reservas: um direito vencido que estava reservado já voltou a "available".
   const grants = await db.system(async (tx) => {
-    const expired = await tx.reward_grants.updateManyAndReturn({
-      where: { status: 'available', expires_at: { lte: now } }, data: { status: 'expired', closed_at: now }, limit: BATCH,
-    });
+    // Trava antes de atualizar: com `limit`, o Prisma não reconfere a situação depois de esperar outra instância.
+    const free = await tx.$queryRaw<{ id: string }[]>`
+      SELECT id FROM reward_grants WHERE status = 'available' AND expires_at <= ${now} ORDER BY id LIMIT ${BATCH} FOR UPDATE SKIP LOCKED`;
+    const expired = await tx.reward_grants.updateManyAndReturn({ where: { id: { in: free.map((g) => g.id) } }, data: { status: 'expired', closed_at: now } });
     for (const g of expired) await emit(tx, g.tenant_id, 'reward.expired', { grantId: g.id, customerId: g.tenant_customer_id });
     return expired.length;
   });

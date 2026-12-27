@@ -332,7 +332,7 @@ Em tela estreita, as tabelas de relatórios e de clientes não rolavam pelo tecl
 | Verificação | Resultado |
 |---|---|
 | Lint, tipos, build e diferença entre schema e migrations | aprovados |
-| Unidade e integração, com PostgreSQL real | 266 aprovados, 1 pulado por falta de Redis |
+| Unidade e integração, com PostgreSQL real | 267 aprovados, 1 pulado por falta de Redis nesta máquina |
 | Jornadas no Chromium | 40 de 40 |
 | Jornada da fase 7 no Edge | 6 de 6 |
 | Telas do painel em 320 px, com axe e CSP | sem violação |
@@ -342,23 +342,26 @@ Em tela estreita, as tabelas de relatórios e de clientes não rolavam pelo tecl
 
 A primeira execução da suíte teve duas falhas no teste de restauração, por estourar 30 s com outras verificações em paralelo. O limite dele passou a 120 s.
 
-### Primeira execução do CI, em 27/12/2026
+### CI, em 27/12/2026
 
-Commit `8a66a53`, no [GitHub Actions](https://github.com/AdapterCo/adapterclub/actions/runs/52153295835).
+As primeiras execuções acharam o que esta máquina não mostrava:
 
-| Tarefa | Resultado |
+| Achado | Correção |
 |---|---|
-| Lint, tipos, testes com Redis, build e jornadas no Chromium | aprovados |
-| Imagens Docker, subida completa, cópia e ensaio de restauração | aprovados |
-| Varredura das imagens | falhou; pacotes a identificar |
-| Jornadas no Firefox e no WebKit | falharam; causa a identificar |
+| Duas instâncias do worker podiam vencer a mesma recompensa e gerar dois eventos | Trava antes de atualizar, com teste que reproduz a disputa |
+| Sem internet, clicar em um link trocava a tela pela página de erro do navegador | A tela continua aberta e os links esperam a rede |
+| No WebKit, o download do cartão impedia a tela de se atualizar | A atualização vem antes do download |
+| No Firefox, o Zod tentava usar `eval`, bloqueado pela CSP | Teste de `eval` desligado no navegador |
+| Falhas conhecidas em `npm` e `pnpm` dentro das imagens, e em `effect` e `mysql2` | Ferramentas retiradas e dependências corrigidas |
+
+Na [execução do commit `a3d4604`](https://github.com/AdapterCo/adapterclub/actions/runs/52156443840), passaram Firefox e WebKit (40 de 40 cada), imagens Docker, dados de exemplo, cópia, restauração e dependências. A disputa do worker foi corrigida depois dela.
 
 ### Não executado
 
 - Nginx.
 - NFC, câmera, Safari e leitores de tela em aparelhos reais.
 - Staging, produção, provedores reais e teste de invasão por terceiros.
-- Correção dos quatro avisos de dependências, descritos em [segurança](security/README.md).
+- Correção do aviso moderado em `cron-parser`, que depende do BullMQ.
 
 ## Decisões do proprietário
 

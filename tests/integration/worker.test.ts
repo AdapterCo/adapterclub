@@ -38,6 +38,23 @@ describe('vencimentos', () => {
     expect(await expireDue(api.db)).toMatchObject({ reservations: 0, cycles: 0, grants: 0 });
     await api.assertReconciled();
   });
+
+  it('não vence de novo o direito que outra instância encerrou enquanto esta esperava', async () => {
+    const shop = await api.shop('Vencimento disputado', { target: 2, stampsPerVisit: 2 });
+    const member = await api.member(shop.code);
+    ok(await shop.http.post('/tenant/visits', { customerId: member.cardId, unitId: shop.unitId }));
+    const [grant] = await api.sql("UPDATE reward_grants SET expires_at = now() - interval '1 second' WHERE status = 'available' RETURNING id");
+    const events = async () => (await api.sql("SELECT count(*)::int AS n FROM outbox_events WHERE type = 'reward.expired'"))[0].n as number;
+    const before = await events();
+
+    await api.sql('BEGIN');
+    await api.sql("UPDATE reward_grants SET status = 'expired', closed_at = now() WHERE id = $1", [grant.id]);
+    const run = expireDue(api.db);
+    await new Promise((r) => setTimeout(r, 500));
+    await api.sql('COMMIT');
+    expect((await run).grants).toBe(0);
+    expect(await events()).toBe(before);
+  });
 });
 
 describe('outbox', () => {

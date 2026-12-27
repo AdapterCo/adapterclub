@@ -1,0 +1,14 @@
+# Regras para o Prometheus. Limites iniciais, a ajustar com dados reais. Nenhum alerta leva dado pessoal.
+groups:
+  - name: adapter-club
+    rules:
+      - { alert: ClubApiForaDoAr, expr: 'up{job="adapter-club"} == 0', for: 2m, labels: { severity: critica } }
+      - { alert: ClubErrosNaApi, expr: 'sum(rate(club_http_request_seconds_count{status=~"5.."}[5m])) / sum(rate(club_http_request_seconds_count[5m])) > 0.01', for: 5m, labels: { severity: critica } }
+      - { alert: ClubApiLenta, expr: 'histogram_quantile(0.95, sum(rate(club_http_request_seconds_bucket{route!~".*reports.*"}[5m])) by (le)) > 0.5', for: 10m, labels: { severity: aviso } }
+      - { alert: ClubWorkerParado, expr: 'min(club_worker_last_success_age_seconds) > 300 or absent(club_worker_last_success_age_seconds)', for: 2m, labels: { severity: critica } }
+      - { alert: ClubRotinaFalhando, expr: 'club_worker_failing == 1', for: 10m, labels: { severity: aviso } }
+      - { alert: ClubFilaAtrasada, expr: 'club_queue_oldest_seconds{queue="outbox"} > 300', for: 5m, labels: { severity: critica } }
+      - { alert: ClubFilaComFalha, expr: 'club_queue_failed{queue=~"outbox|webhooks|exports"} > 0', for: 10m, labels: { severity: aviso } }
+      - { alert: ClubWhatsAppComErro, expr: 'club_whatsapp_connections_with_error > 0', for: 15m, labels: { severity: aviso } }
+      - { alert: ClubCarteiraComProblema, expr: 'club_wallet_problem == 1', for: 5m, labels: { severity: aviso } }
+      - { alert: ClubCertificadoApple, expr: 'club_apple_certificate_expires_in_seconds < 2592000', labels: { severity: aviso } }

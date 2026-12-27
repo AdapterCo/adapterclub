@@ -1,0 +1,17 @@
+node_modules/
+dist/
+.next/
+next-env.d.ts
+.dev/
+.env
+.env.*
+!.env.example
+packages/db/src/generated/
+test-results/
+playwright-report/
+*.log
+*.tsbuildinfo
+*.p12
+*.pem
+*.key
+.next-e2e/

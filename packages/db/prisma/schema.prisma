@@ -1,0 +1,1787 @@
+// Nomes em snake_case de propósito: iguais no Prisma, no SQL manual e na seção 8 do instrucao.md.
+// RLS, CHECKs, índices parciais e triggers ficam em migrations SQL (o Prisma não os representa).
+generator client {
+  provider     = "prisma-client"
+  output       = "../src/generated"
+  moduleFormat = "esm"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum tenant_status {
+  trial
+  active
+  suspended
+  closed
+}
+
+enum publication_status {
+  draft
+  published
+  paused
+}
+
+enum active_status {
+  active
+  inactive
+}
+
+enum staff_status {
+  pending
+  active
+  disabled
+}
+
+enum membership_status {
+  invited
+  active
+  disabled
+}
+
+enum member_role {
+  owner
+  manager
+  attendant
+  marketing
+  analyst
+}
+
+enum program_type {
+  stamp
+  points
+  cashback
+}
+
+enum cycle_status {
+  open
+  completed
+  expired
+}
+
+enum ledger_type {
+  issue
+  cycle_complete
+  expire
+  adjust
+  discard
+  redeem
+  reverse
+  restore
+  bonus
+}
+
+enum referral_status {
+  captured
+  associated
+  pending
+  qualified
+  rewarded
+  rejected
+  reversed
+}
+
+enum referral_reward_status {
+  issued
+  skipped
+  reversed
+  kept
+}
+
+enum export_status {
+  pending
+  running
+  ready
+  failed
+  expired
+}
+
+enum alert_status {
+  open
+  confirmed
+  dismissed
+}
+
+enum reward_kind {
+  product
+  service
+  discount_fixed
+  discount_percent
+  benefit
+}
+
+enum grant_status {
+  available
+  reserved
+  redeemed
+  expired
+  cancelled
+}
+
+enum redemption_status {
+  reserved
+  confirmed
+  cancelled
+  expired
+}
+
+enum purchase_status {
+  open
+  confirmed
+  partially_refunded
+  refunded
+  cancelled
+  expired
+}
+
+enum allocation_type {
+  reserve
+  release
+  consume
+  reverse
+  expire
+  adjust
+  debt
+}
+
+enum coupon_campaign_status {
+  draft
+  active
+  paused
+  ended
+}
+
+enum coupon_mode {
+  public
+  individual
+}
+
+enum coupon_usage_status {
+  reserved
+  confirmed
+  cancelled
+  expired
+  reverted
+}
+
+enum actor_type {
+  staff
+  customer
+  system
+  platform
+  integration
+}
+
+enum outbox_status {
+  pending
+  published
+  failed
+}
+
+model tenants {
+  id                 String             @id @default(uuid(7)) @db.Uuid
+  public_code        String             @unique
+  name               String
+  segment            String
+  timezone           String             @default("America/Sao_Paulo")
+  contact_email      String?
+  contact_phone      String?
+  status             tenant_status      @default(active)
+  publication_status publication_status @default(draft)
+  /// Quem suspendeu: billing (assinatura) ou platform. A assinatura só desfaz a própria suspensão.
+  suspended_by       String?
+  created_at         DateTime           @default(now()) @db.Timestamptz(3)
+  updated_at         DateTime           @default(now()) @updatedAt @db.Timestamptz(3)
+
+  branding     tenant_branding[]
+  units        units[]
+  memberships  memberships[]
+  customers    tenant_customers[]
+  subscription subscriptions?
+}
+
+model tenant_branding {
+  id              String    @id @default(uuid(7)) @db.Uuid
+  tenant_id       String    @db.Uuid
+  version         Int
+  logo_ref        String?
+  primary_color   String
+  secondary_color String
+  headline        String
+  description     String    @default("")
+  terms           String
+  privacy_notice  String
+  published_at    DateTime? @db.Timestamptz(3)
+  created_at      DateTime  @default(now()) @db.Timestamptz(3)
+  updated_at      DateTime  @default(now()) @updatedAt @db.Timestamptz(3)
+
+  tenant tenants @relation(fields: [tenant_id], references: [id], onDelete: Restrict)
+
+  @@unique([tenant_id, version])
+}
+
+model units {
+  id         String        @id @default(uuid(7)) @db.Uuid
+  tenant_id  String        @db.Uuid
+  name       String
+  address    String?
+  phone      String?
+  timezone   String?
+  status     active_status @default(active)
+  created_at DateTime      @default(now()) @db.Timestamptz(3)
+  updated_at DateTime      @default(now()) @updatedAt @db.Timestamptz(3)
+
+  tenant      tenants            @relation(fields: [tenant_id], references: [id], onDelete: Restrict)
+  members     membership_units[]
+  programs    program_units[]
+  visits      visits[]
+  ledger      benefit_ledger[]
+  redemptions redemptions[]
+
+  purchases    purchases[]
+  referrals    referrals[]
+  campaigns    campaigns[]
+  integrations integration_units[]
+
+  @@unique([tenant_id, id])
+  @@unique([tenant_id, name])
+}
+
+model staff_users {
+  id                String       @id @default(uuid(7)) @db.Uuid
+  login             String       @unique
+  name              String
+  password_hash     String?
+  is_platform_admin Boolean      @default(false)
+  status            staff_status @default(pending)
+  created_at        DateTime     @default(now()) @db.Timestamptz(3)
+  updated_at        DateTime     @default(now()) @updatedAt @db.Timestamptz(3)
+
+  memberships memberships[]
+  sessions    auth_sessions[]
+  tokens      staff_tokens[]
+  mfa         staff_mfa?
+}
+
+/// Segundo fator (TOTP). O segredo fica cifrado e os códigos de recuperação, só como HMAC.
+model staff_mfa {
+  staff_id   String    @id @db.Uuid
+  secret     String
+  /// Nulo enquanto a pessoa não confirma o primeiro código.
+  enabled_at DateTime? @db.Timestamptz(3)
+  /// Último intervalo de 30 s aceito: o mesmo código não vale duas vezes.
+  last_step  Int       @default(0)
+  recovery   String[]  @default([])
+  created_at DateTime  @default(now()) @db.Timestamptz(3)
+
+  staff staff_users @relation(fields: [staff_id], references: [id], onDelete: Restrict)
+}
+
+/// Última execução de cada rotina do worker, para monitoramento.
+model worker_heartbeats {
+  job             String    @id
+  last_success_at DateTime? @db.Timestamptz(3)
+  last_failure_at DateTime? @db.Timestamptz(3)
+  last_error      String?
+  duration_ms     Int       @default(0)
+}
+
+model staff_tokens {
+  id         String    @id @default(uuid(7)) @db.Uuid
+  staff_id   String    @db.Uuid
+  purpose    String
+  tenant_id  String?   @db.Uuid
+  token_hash String    @unique
+  expires_at DateTime  @db.Timestamptz(3)
+  used_at    DateTime? @db.Timestamptz(3)
+  created_at DateTime  @default(now()) @db.Timestamptz(3)
+
+  staff staff_users @relation(fields: [staff_id], references: [id], onDelete: Restrict)
+
+  @@index([staff_id, purpose])
+}
+
+model memberships {
+  id         String            @id @default(uuid(7)) @db.Uuid
+  tenant_id  String            @db.Uuid
+  staff_id   String            @db.Uuid
+  role       member_role
+  all_units  Boolean           @default(false)
+  status     membership_status @default(invited)
+  created_at DateTime          @default(now()) @db.Timestamptz(3)
+  updated_at DateTime          @default(now()) @updatedAt @db.Timestamptz(3)
+
+  tenant      tenants                  @relation(fields: [tenant_id], references: [id], onDelete: Restrict)
+  staff       staff_users              @relation(fields: [staff_id], references: [id], onDelete: Restrict)
+  units       membership_units[]
+  permissions membership_permissions[]
+
+  @@unique([tenant_id, id])
+  @@unique([tenant_id, staff_id])
+  @@index([staff_id])
+}
+
+model membership_units {
+  tenant_id     String @db.Uuid
+  membership_id String @db.Uuid
+  unit_id       String @db.Uuid
+
+  membership memberships @relation(fields: [tenant_id, membership_id], references: [tenant_id, id], onDelete: Restrict)
+  unit       units       @relation(fields: [tenant_id, unit_id], references: [tenant_id, id], onDelete: Restrict)
+
+  @@id([membership_id, unit_id])
+}
+
+/// Exceções ao padrão do perfil: granted=true concede, granted=false retira.
+model membership_permissions {
+  tenant_id     String  @db.Uuid
+  membership_id String  @db.Uuid
+  permission    String
+  granted       Boolean
+
+  membership memberships @relation(fields: [tenant_id, membership_id], references: [tenant_id, id], onDelete: Restrict)
+
+  @@id([membership_id, permission])
+}
+
+model customers {
+  id         String        @id @default(uuid(7)) @db.Uuid
+  status     active_status @default(active)
+  created_at DateTime      @default(now()) @db.Timestamptz(3)
+
+  contacts customer_contacts[]
+  tenants  tenant_customers[]
+  sessions auth_sessions[]
+}
+
+model customer_contacts {
+  id          String   @id @default(uuid(7)) @db.Uuid
+  customer_id String   @db.Uuid
+  channel     String
+  value       String
+  verified_at DateTime @db.Timestamptz(3)
+  created_at  DateTime @default(now()) @db.Timestamptz(3)
+
+  customer customers @relation(fields: [customer_id], references: [id], onDelete: Restrict)
+
+  @@unique([channel, value])
+  @@index([customer_id])
+}
+
+model tenant_customers {
+  id               String        @id @default(uuid(7)) @db.Uuid
+  tenant_id        String        @db.Uuid
+  /// Nulo só depois da anonimização, junto com o telefone (CHECK).
+  customer_id      String?       @db.Uuid
+  name             String
+  /// Cópia local do telefone verificado no vínculo: o tenant nunca consulta customer_contacts.
+  phone            String?
+  email            String?
+  birth_date       DateTime?     @db.Date
+  status           active_status @default(active)
+  joined_at        DateTime      @default(now()) @db.Timestamptz(3)
+  last_activity_at DateTime?     @db.Timestamptz(3)
+  /// Preferências de atendimento informadas pelo cliente à equipe.
+  preferences      String        @default("")
+  /// Código do link de indicação. Criado no primeiro uso.
+  referral_code    String?
+  anonymized_at    DateTime?     @db.Timestamptz(3)
+  /// HMAC do telefone removido: só impede indicação repetida da mesma pessoa.
+  phone_guard      String?
+  updated_at       DateTime      @default(now()) @updatedAt @db.Timestamptz(3)
+
+  tenant      tenants                @relation(fields: [tenant_id], references: [id], onDelete: Restrict)
+  customer    customers?             @relation(fields: [customer_id], references: [id], onDelete: Restrict)
+  consents    consents[]
+  accounts    loyalty_accounts[]
+  visits      visits[]
+  grants      reward_grants[]
+  redemptions redemptions[]
+  codes       identification_codes[]
+  privacy     privacy_requests[]
+  purchases   purchases[]
+  coupons     coupons[]
+  usages      coupon_usages[]
+
+  tags             tag_assignments[]
+  notes            customer_notes[]
+  referrals        referrals[]        @relation("referrer")
+  referral         referrals?         @relation("referred")
+  referral_rewards referral_rewards[]
+  alerts           review_alerts[]
+
+  /// Identificador do WhatsApp no escopo da empresa (BSUID). Chega nos webhooks e identifica quem oculta o telefone.
+  whatsapp_user_id     String?
+  /// Cliente desligou os avisos operacionais por WhatsApp. Ofertas dependem do consentimento, não deste campo.
+  notifications_off_at DateTime?             @db.Timestamptz(3)
+  messages             messages[]
+  campaign_recipients  campaign_recipients[]
+  automation_runs      automation_runs[]
+  wallet_passes        wallet_passes[]
+  integration_events   integration_events[]
+
+  @@unique([tenant_id, id])
+  @@unique([tenant_id, customer_id])
+  @@unique([tenant_id, phone])
+  @@unique([tenant_id, referral_code])
+  @@index([tenant_id, phone_guard])
+  @@index([tenant_id, whatsapp_user_id])
+  @@index([customer_id])
+  @@index([tenant_id, joined_at])
+  @@index([tenant_id, last_activity_at])
+}
+
+model consents {
+  id                 String    @id @default(uuid(7)) @db.Uuid
+  tenant_id          String    @db.Uuid
+  tenant_customer_id String    @db.Uuid
+  purpose            String
+  channel            String
+  notice_version     Int
+  source             String
+  granted_at         DateTime  @default(now()) @db.Timestamptz(3)
+  revoked_at         DateTime? @db.Timestamptz(3)
+
+  customer tenant_customers @relation(fields: [tenant_id, tenant_customer_id], references: [tenant_id, id], onDelete: Restrict)
+
+  @@index([tenant_id, tenant_customer_id, purpose])
+}
+
+model rewards {
+  id                 String        @id @default(uuid(7)) @db.Uuid
+  tenant_id          String        @db.Uuid
+  kind               reward_kind
+  name               String
+  description        String        @default("")
+  terms              String        @default("")
+  /// Centavos para discount_fixed, basis points para discount_percent.
+  value              Int?
+  version            Int           @default(1)
+  status             active_status @default(active)
+  image_key          String?
+  /// Troca por pontos: programa de origem e custo andam juntos (CHECK).
+  points_program_id  String?       @db.Uuid
+  points_cost        BigInt?
+  /// Restante para novas trocas. Nulo: sem controle de estoque.
+  stock              Int?
+  per_customer_limit Int?
+  available_until    DateTime?     @db.Timestamptz(3)
+  /// "all" ou lista de unidades em que a troca é aceita.
+  units              Json          @default("\"all\"")
+  created_at         DateTime      @default(now()) @db.Timestamptz(3)
+  updated_at         DateTime      @default(now()) @updatedAt @db.Timestamptz(3)
+
+  points_program programs?          @relation(fields: [tenant_id, points_program_id], references: [tenant_id, id], onDelete: Restrict)
+  versions       program_versions[]
+  grants         reward_grants[]
+
+  @@unique([tenant_id, id])
+}
+
+model programs {
+  id              String             @id @default(uuid(7)) @db.Uuid
+  tenant_id       String             @db.Uuid
+  type            program_type
+  name            String
+  status          publication_status @default(draft)
+  current_version Int?
+  published_at    DateTime?          @db.Timestamptz(3)
+  created_at      DateTime           @default(now()) @db.Timestamptz(3)
+  updated_at      DateTime           @default(now()) @updatedAt @db.Timestamptz(3)
+
+  versions program_versions[]
+  accounts loyalty_accounts[]
+  catalog  rewards[]
+  payments purchases[]
+  passes   wallet_passes[]
+
+  @@unique([tenant_id, id])
+  @@index([tenant_id, status])
+}
+
+model program_versions {
+  id              String    @id @default(uuid(7)) @db.Uuid
+  tenant_id       String    @db.Uuid
+  program_id      String    @db.Uuid
+  version         Int
+  rules           Json
+  /// Obrigatória só em programas de carimbos.
+  reward_id       String?   @db.Uuid
+  /// Cópia da recompensa no momento da publicação.
+  reward_snapshot Json?
+  published_at    DateTime? @db.Timestamptz(3)
+  created_at      DateTime  @default(now()) @db.Timestamptz(3)
+  updated_at      DateTime  @default(now()) @updatedAt @db.Timestamptz(3)
+
+  program programs        @relation(fields: [tenant_id, program_id], references: [tenant_id, id], onDelete: Restrict)
+  reward  rewards?        @relation(fields: [tenant_id, reward_id], references: [tenant_id, id], onDelete: Restrict)
+  units   program_units[]
+  cycles  stamp_cycles[]
+  grants  reward_grants[]
+
+  @@unique([tenant_id, id])
+  @@unique([program_id, version])
+}
+
+/// Unidades elegíveis da versão. Só é consultada quando a regra não marca "todas as unidades".
+model program_units {
+  tenant_id          String  @db.Uuid
+  program_version_id String  @db.Uuid
+  unit_id            String  @db.Uuid
+  can_accrue         Boolean
+  can_redeem         Boolean
+
+  version program_versions @relation(fields: [tenant_id, program_version_id], references: [tenant_id, id], onDelete: Restrict)
+  unit    units            @relation(fields: [tenant_id, unit_id], references: [tenant_id, id], onDelete: Restrict)
+
+  @@id([program_version_id, unit_id])
+}
+
+model loyalty_accounts {
+  id                 String   @id @default(uuid(7)) @db.Uuid
+  tenant_id          String   @db.Uuid
+  program_id         String   @db.Uuid
+  tenant_customer_id String   @db.Uuid
+  balance            BigInt   @default(0)
+  /// Benefício revertido que o cliente já tinha usado. Quitado com créditos futuros, nunca com dinheiro.
+  debt               BigInt   @default(0)
+  projection_version Int      @default(0)
+  created_at         DateTime @default(now()) @db.Timestamptz(3)
+  updated_at         DateTime @default(now()) @updatedAt @db.Timestamptz(3)
+
+  program  programs         @relation(fields: [tenant_id, program_id], references: [tenant_id, id], onDelete: Restrict)
+  customer tenant_customers @relation(fields: [tenant_id, tenant_customer_id], references: [tenant_id, id], onDelete: Restrict)
+  cycles   stamp_cycles[]
+  ledger   benefit_ledger[]
+  lots     benefit_lots[]
+
+  @@unique([tenant_id, id])
+  @@unique([tenant_id, program_id, tenant_customer_id])
+}
+
+model stamp_cycles {
+  id                 String       @id @default(uuid(7)) @db.Uuid
+  tenant_id          String       @db.Uuid
+  account_id         String       @db.Uuid
+  program_version_id String       @db.Uuid
+  number             Int
+  progress           Int          @default(0)
+  target             Int
+  status             cycle_status @default(open)
+  started_at         DateTime     @default(now()) @db.Timestamptz(3)
+  expires_at         DateTime?    @db.Timestamptz(3)
+  closed_at          DateTime?    @db.Timestamptz(3)
+
+  account loyalty_accounts @relation(fields: [tenant_id, account_id], references: [tenant_id, id], onDelete: Restrict)
+  version program_versions @relation(fields: [tenant_id, program_version_id], references: [tenant_id, id], onDelete: Restrict)
+  grants  reward_grants[]
+  ledger  benefit_ledger[]
+
+  @@unique([tenant_id, id])
+  @@unique([account_id, number])
+  @@index([status, expires_at])
+}
+
+model visits {
+  id                 String   @id @default(uuid(7)) @db.Uuid
+  tenant_id          String   @db.Uuid
+  unit_id            String   @db.Uuid
+  tenant_customer_id String   @db.Uuid
+  source             String   @default("staff")
+  external_id        String?
+  actor_id           String?  @db.Uuid
+  purchase_id        String?  @db.Uuid
+  occurred_at        DateTime @default(now()) @db.Timestamptz(3)
+  created_at         DateTime @default(now()) @db.Timestamptz(3)
+
+  unit     units            @relation(fields: [tenant_id, unit_id], references: [tenant_id, id], onDelete: Restrict)
+  customer tenant_customers @relation(fields: [tenant_id, tenant_customer_id], references: [tenant_id, id], onDelete: Restrict)
+  purchase purchases?       @relation(fields: [tenant_id, purchase_id], references: [tenant_id, id], onDelete: Restrict)
+  ledger   benefit_ledger[]
+
+  @@unique([tenant_id, id])
+  @@unique([tenant_id, purchase_id])
+  @@unique([tenant_id, source, external_id])
+  @@index([tenant_id, tenant_customer_id, occurred_at])
+  @@index([tenant_id, occurred_at])
+}
+
+/// Append-only (trigger). A soma por conta é igual a loyalty_accounts.balance - debt.
+model benefit_ledger {
+  id                 String      @id @default(uuid(7)) @db.Uuid
+  tenant_id          String      @db.Uuid
+  account_id         String      @db.Uuid
+  unit_id            String?     @db.Uuid
+  type               ledger_type
+  quantity           BigInt
+  visit_id           String?     @db.Uuid
+  purchase_id        String?     @db.Uuid
+  redemption_id      String?     @db.Uuid
+  cycle_id           String?     @db.Uuid
+  rule_version       Int
+  referral_reward_id String?     @db.Uuid
+  automation_run_id  String?     @db.Uuid
+  reason             String?
+  idempotency_key    String
+  actor_type         actor_type
+  actor_id           String?     @db.Uuid
+  created_at         DateTime    @default(now()) @db.Timestamptz(3)
+
+  account loyalty_accounts @relation(fields: [tenant_id, account_id], references: [tenant_id, id], onDelete: Restrict)
+  unit    units?           @relation(fields: [tenant_id, unit_id], references: [tenant_id, id], onDelete: Restrict)
+  visit   visits?          @relation(fields: [tenant_id, visit_id], references: [tenant_id, id], onDelete: Restrict)
+  cycle   stamp_cycles?    @relation(fields: [tenant_id, cycle_id], references: [tenant_id, id], onDelete: Restrict)
+
+  purchase        purchases?            @relation(fields: [tenant_id, purchase_id], references: [tenant_id, id], onDelete: Restrict)
+  redemption      redemptions?          @relation(fields: [tenant_id, redemption_id], references: [tenant_id, id], onDelete: Restrict)
+  lot             benefit_lots?
+  allocations     benefit_allocations[]
+  referral_reward referral_rewards?     @relation(fields: [tenant_id, referral_reward_id], references: [tenant_id, id], onDelete: Restrict)
+  automation_run  automation_runs?      @relation(fields: [tenant_id, automation_run_id], references: [tenant_id, id], onDelete: Restrict)
+
+  @@unique([tenant_id, id])
+  @@unique([tenant_id, idempotency_key])
+  @@index([referral_reward_id])
+  @@index([automation_run_id])
+  @@index([purchase_id])
+  @@index([account_id, created_at])
+  @@index([tenant_id, created_at])
+}
+
+model reward_grants {
+  id                 String       @id @default(uuid(7)) @db.Uuid
+  tenant_id          String       @db.Uuid
+  tenant_customer_id String       @db.Uuid
+  reward_id          String       @db.Uuid
+  /// Nulo em direitos ganhos por indicação ou automação.
+  program_version_id String?      @db.Uuid
+  /// Só em direitos conquistados por carimbos.
+  cycle_id           String?      @db.Uuid
+  /// Só em trocas: pontos cobrados.
+  points_cost        BigInt?
+  /// Só em direitos ganhos por indicação.
+  referral_reward_id String?      @db.Uuid
+  /// Só em direitos concedidos por automação.
+  automation_run_id  String?      @db.Uuid
+  /// Nome e condições no momento da conquista: edição posterior do catálogo não altera o direito.
+  reward_snapshot    Json
+  status             grant_status @default(available)
+  granted_at         DateTime     @default(now()) @db.Timestamptz(3)
+  expires_at         DateTime?    @db.Timestamptz(3)
+  closed_at          DateTime?    @db.Timestamptz(3)
+
+  customer        tenant_customers  @relation(fields: [tenant_id, tenant_customer_id], references: [tenant_id, id], onDelete: Restrict)
+  reward          rewards           @relation(fields: [tenant_id, reward_id], references: [tenant_id, id], onDelete: Restrict)
+  version         program_versions? @relation(fields: [tenant_id, program_version_id], references: [tenant_id, id], onDelete: Restrict)
+  referral_reward referral_rewards? @relation(fields: [tenant_id, referral_reward_id], references: [tenant_id, id], onDelete: Restrict)
+  automation_run  automation_runs?  @relation(fields: [tenant_id, automation_run_id], references: [tenant_id, id], onDelete: Restrict)
+  cycle           stamp_cycles?     @relation(fields: [tenant_id, cycle_id], references: [tenant_id, id], onDelete: Restrict)
+  redemptions     redemptions[]
+
+  @@unique([tenant_id, id])
+  @@unique([cycle_id])
+  @@unique([tenant_id, referral_reward_id])
+  @@unique([tenant_id, automation_run_id])
+  @@index([tenant_id, tenant_customer_id, status])
+  @@index([status, expires_at])
+}
+
+model redemptions {
+  id                 String            @id @default(uuid(7)) @db.Uuid
+  tenant_id          String            @db.Uuid
+  tenant_customer_id String            @db.Uuid
+  unit_id            String            @db.Uuid
+  grant_id           String            @db.Uuid
+  status             redemption_status @default(reserved)
+  reserved_by        String            @db.Uuid
+  confirmed_by       String?           @db.Uuid
+  reserved_at        DateTime          @default(now()) @db.Timestamptz(3)
+  expires_at         DateTime          @db.Timestamptz(3)
+  closed_at          DateTime?         @db.Timestamptz(3)
+
+  customer tenant_customers @relation(fields: [tenant_id, tenant_customer_id], references: [tenant_id, id], onDelete: Restrict)
+  unit     units            @relation(fields: [tenant_id, unit_id], references: [tenant_id, id], onDelete: Restrict)
+  grant    reward_grants    @relation(fields: [tenant_id, grant_id], references: [tenant_id, id], onDelete: Restrict)
+
+  ledger      benefit_ledger[]
+  allocations benefit_allocations[]
+
+  @@unique([tenant_id, id])
+  @@index([tenant_id, status, reserved_at])
+  @@index([status, expires_at])
+}
+
+/// Crédito de pontos ou cashback com vencimento próprio. A soma de `remaining` é igual ao saldo da conta.
+model benefit_lots {
+  id              String    @id @default(uuid(7)) @db.Uuid
+  tenant_id       String    @db.Uuid
+  account_id      String    @db.Uuid
+  ledger_entry_id String    @db.Uuid
+  /// Compra que gerou o crédito.
+  purchase_id     String?   @db.Uuid
+  granted         BigInt
+  remaining       BigInt
+  reserved        BigInt    @default(0)
+  expired         BigInt    @default(0)
+  reversed        BigInt    @default(0)
+  available_at    DateTime  @default(now()) @db.Timestamptz(3)
+  expires_at      DateTime? @db.Timestamptz(3)
+  created_at      DateTime  @default(now()) @db.Timestamptz(3)
+
+  account     loyalty_accounts      @relation(fields: [tenant_id, account_id], references: [tenant_id, id], onDelete: Restrict)
+  entry       benefit_ledger        @relation(fields: [tenant_id, ledger_entry_id], references: [tenant_id, id], onDelete: Restrict)
+  purchase    purchases?            @relation(fields: [tenant_id, purchase_id], references: [tenant_id, id], onDelete: Restrict)
+  allocations benefit_allocations[]
+
+  @@unique([tenant_id, id])
+  @@unique([tenant_id, ledger_entry_id])
+  @@index([account_id, expires_at])
+  @@index([purchase_id])
+}
+
+/// Append-only (trigger). Cada movimento de um lote.
+model benefit_allocations {
+  id              String          @id @default(uuid(7)) @db.Uuid
+  tenant_id       String          @db.Uuid
+  lot_id          String          @db.Uuid
+  type            allocation_type
+  amount          BigInt
+  ledger_entry_id String?         @db.Uuid
+  purchase_id     String?         @db.Uuid
+  redemption_id   String?         @db.Uuid
+  created_at      DateTime        @default(now()) @db.Timestamptz(3)
+
+  lot        benefit_lots    @relation(fields: [tenant_id, lot_id], references: [tenant_id, id], onDelete: Restrict)
+  entry      benefit_ledger? @relation(fields: [tenant_id, ledger_entry_id], references: [tenant_id, id], onDelete: Restrict)
+  purchase   purchases?      @relation(fields: [tenant_id, purchase_id], references: [tenant_id, id], onDelete: Restrict)
+  redemption redemptions?    @relation(fields: [tenant_id, redemption_id], references: [tenant_id, id], onDelete: Restrict)
+
+  @@index([lot_id])
+  @@index([purchase_id])
+  @@index([redemption_id])
+}
+
+/// Valores em centavos. total = gross - discount; net = total - credit (o que o cliente paga).
+model purchases {
+  id                  String          @id @default(uuid(7)) @db.Uuid
+  tenant_id           String          @db.Uuid
+  unit_id             String          @db.Uuid
+  tenant_customer_id  String          @db.Uuid
+  source              String          @default("staff")
+  external_id         String?
+  gross_cents         BigInt
+  eligible_cents      BigInt
+  discount_cents      BigInt          @default(0)
+  credit_cents        BigInt          @default(0)
+  net_cents           BigInt
+  /// Acumulado estornado sobre o total (dinheiro mais crédito).
+  refunded_cents      BigInt          @default(0)
+  cashback_program_id String?         @db.Uuid
+  register_visit      Boolean         @default(false)
+  status              purchase_status @default(open)
+  created_by          String?         @db.Uuid
+  confirmed_by        String?         @db.Uuid
+  created_at          DateTime        @default(now()) @db.Timestamptz(3)
+  expires_at          DateTime        @db.Timestamptz(3)
+  confirmed_at        DateTime?       @db.Timestamptz(3)
+  closed_at           DateTime?       @db.Timestamptz(3)
+
+  unit             units                 @relation(fields: [tenant_id, unit_id], references: [tenant_id, id], onDelete: Restrict)
+  customer         tenant_customers      @relation(fields: [tenant_id, tenant_customer_id], references: [tenant_id, id], onDelete: Restrict)
+  cashback_program programs?             @relation(fields: [tenant_id, cashback_program_id], references: [tenant_id, id], onDelete: Restrict)
+  items            purchase_items[]
+  refunds          refunds[]
+  usages           coupon_usages[]
+  visit            visits?
+  ledger           benefit_ledger[]
+  lots             benefit_lots[]
+  allocations      benefit_allocations[]
+
+  @@unique([tenant_id, id])
+  @@unique([tenant_id, source, external_id])
+  @@index([tenant_id, tenant_customer_id, created_at])
+  @@index([tenant_id, confirmed_at])
+  @@index([status, expires_at])
+}
+
+model purchase_items {
+  id          String  @id @default(uuid(7)) @db.Uuid
+  tenant_id   String  @db.Uuid
+  purchase_id String  @db.Uuid
+  reference   String?
+  name        String
+  quantity    Int
+  unit_cents  BigInt
+  eligible    Boolean
+
+  purchase purchases @relation(fields: [tenant_id, purchase_id], references: [tenant_id, id], onDelete: Restrict)
+
+  @@index([purchase_id])
+}
+
+/// Append-only (trigger).
+model refunds {
+  id           String     @id @default(uuid(7)) @db.Uuid
+  tenant_id    String     @db.Uuid
+  purchase_id  String     @db.Uuid
+  external_id  String?
+  amount_cents BigInt
+  /// Parte devolvida como crédito de cashback e parte em dinheiro.
+  credit_cents BigInt
+  cash_cents   BigInt
+  reason       String
+  actor_type   actor_type
+  actor_id     String?    @db.Uuid
+  created_at   DateTime   @default(now()) @db.Timestamptz(3)
+
+  purchase purchases @relation(fields: [tenant_id, purchase_id], references: [tenant_id, id], onDelete: Restrict)
+
+  @@unique([tenant_id, purchase_id, external_id])
+  @@index([tenant_id, created_at])
+}
+
+model coupon_campaigns {
+  id         String                 @id @default(uuid(7)) @db.Uuid
+  tenant_id  String                 @db.Uuid
+  name       String
+  mode       coupon_mode
+  status     coupon_campaign_status @default(draft)
+  version    Int                    @default(1)
+  /// Regras validadas por schema. Cada uso guarda uma cópia.
+  rules      Json
+  starts_at  DateTime?              @db.Timestamptz(3)
+  ends_at    DateTime?              @db.Timestamptz(3)
+  max_uses   Int?
+  /// Usos reservados e confirmados. O CHECK impede passar do limite.
+  uses       Int                    @default(0)
+  created_at DateTime               @default(now()) @db.Timestamptz(3)
+  updated_at DateTime               @default(now()) @updatedAt @db.Timestamptz(3)
+
+  coupons coupons[]
+  sends   campaigns[]
+  usages  coupon_usages[]
+
+  @@unique([tenant_id, id])
+  @@index([tenant_id, status])
+}
+
+/// Campanha pública tem um código; a individual tem um por pessoa ou por impresso.
+model coupons {
+  id                 String        @id @default(uuid(7)) @db.Uuid
+  tenant_id          String        @db.Uuid
+  campaign_id        String        @db.Uuid
+  code               String
+  tenant_customer_id String?       @db.Uuid
+  referral_reward_id String?       @db.Uuid
+  /// Origem do código individual: automação ou destinatário de campanha.
+  automation_run_id  String?       @db.Uuid
+  recipient_id       String?       @db.Uuid
+  max_uses           Int?
+  uses               Int           @default(0)
+  status             active_status @default(active)
+  created_at         DateTime      @default(now()) @db.Timestamptz(3)
+
+  campaign        coupon_campaigns     @relation(fields: [tenant_id, campaign_id], references: [tenant_id, id], onDelete: Restrict)
+  customer        tenant_customers?    @relation(fields: [tenant_id, tenant_customer_id], references: [tenant_id, id], onDelete: Restrict)
+  referral_reward referral_rewards?    @relation(fields: [tenant_id, referral_reward_id], references: [tenant_id, id], onDelete: Restrict)
+  automation_run  automation_runs?     @relation(fields: [tenant_id, automation_run_id], references: [tenant_id, id], onDelete: Restrict)
+  recipient       campaign_recipients? @relation(fields: [tenant_id, recipient_id], references: [tenant_id, id], onDelete: Restrict)
+  usages          coupon_usages[]
+
+  @@unique([tenant_id, id])
+  @@unique([tenant_id, code])
+  @@unique([tenant_id, referral_reward_id])
+  @@unique([tenant_id, automation_run_id])
+  @@unique([tenant_id, recipient_id])
+  @@index([campaign_id])
+  @@index([tenant_customer_id])
+}
+
+model coupon_usages {
+  id                 String              @id @default(uuid(7)) @db.Uuid
+  tenant_id          String              @db.Uuid
+  campaign_id        String              @db.Uuid
+  coupon_id          String              @db.Uuid
+  tenant_customer_id String              @db.Uuid
+  purchase_id        String              @db.Uuid
+  status             coupon_usage_status @default(reserved)
+  discount_cents     BigInt
+  campaign_version   Int
+  rules_snapshot     Json
+  created_at         DateTime            @default(now()) @db.Timestamptz(3)
+  closed_at          DateTime?           @db.Timestamptz(3)
+
+  campaign coupon_campaigns @relation(fields: [tenant_id, campaign_id], references: [tenant_id, id], onDelete: Restrict)
+  coupon   coupons          @relation(fields: [tenant_id, coupon_id], references: [tenant_id, id], onDelete: Restrict)
+  customer tenant_customers @relation(fields: [tenant_id, tenant_customer_id], references: [tenant_id, id], onDelete: Restrict)
+  purchase purchases        @relation(fields: [tenant_id, purchase_id], references: [tenant_id, id], onDelete: Restrict)
+
+  @@unique([tenant_id, id])
+  @@unique([tenant_id, purchase_id])
+  @@index([tenant_customer_id, campaign_id])
+}
+
+model identification_codes {
+  id                 String    @id @default(uuid(7)) @db.Uuid
+  tenant_id          String    @db.Uuid
+  tenant_customer_id String    @db.Uuid
+  code_hash          String
+  expires_at         DateTime  @db.Timestamptz(3)
+  used_at            DateTime? @db.Timestamptz(3)
+  created_at         DateTime  @default(now()) @db.Timestamptz(3)
+
+  customer tenant_customers @relation(fields: [tenant_id, tenant_customer_id], references: [tenant_id, id], onDelete: Restrict)
+
+  @@unique([tenant_id, code_hash])
+  @@index([expires_at])
+}
+
+model capture_sessions {
+  id           String    @id @default(uuid(7)) @db.Uuid
+  tenant_id    String    @db.Uuid
+  session_id   String    @db.Uuid
+  created_at   DateTime  @default(now()) @db.Timestamptz(3)
+  converted_at DateTime? @db.Timestamptz(3)
+
+  @@unique([tenant_id, session_id])
+  @@index([tenant_id, created_at])
+}
+
+model privacy_requests {
+  id                 String    @id @default(uuid(7)) @db.Uuid
+  tenant_id          String    @db.Uuid
+  tenant_customer_id String    @db.Uuid
+  type               String
+  details            String    @default("")
+  status             String    @default("open")
+  /// Resposta mostrada ao cliente.
+  response           String    @default("")
+  closed_by          String?   @db.Uuid
+  created_at         DateTime  @default(now()) @db.Timestamptz(3)
+  closed_at          DateTime? @db.Timestamptz(3)
+
+  customer tenant_customers @relation(fields: [tenant_id, tenant_customer_id], references: [tenant_id, id], onDelete: Restrict)
+
+  @@index([tenant_id, status])
+}
+
+/// Append-only (trigger).
+model audit_logs {
+  id          String     @id @default(uuid(7)) @db.Uuid
+  tenant_id   String?    @db.Uuid
+  actor_type  actor_type
+  actor_id    String?    @db.Uuid
+  action      String
+  resource    String
+  resource_id String?
+  request_id  String?
+  data        Json       @default("{}")
+  created_at  DateTime   @default(now()) @db.Timestamptz(3)
+
+  @@index([tenant_id, created_at])
+}
+
+model outbox_events {
+  id           String        @id @default(uuid(7)) @db.Uuid
+  tenant_id    String        @db.Uuid
+  type         String
+  payload      Json
+  status       outbox_status @default(pending)
+  attempts     Int           @default(0)
+  available_at DateTime      @default(now()) @db.Timestamptz(3)
+  last_error   String?
+  created_at   DateTime      @default(now()) @db.Timestamptz(3)
+  published_at DateTime?     @db.Timestamptz(3)
+
+  @@index([status, available_at])
+}
+
+model idempotency_records {
+  tenant_id    String   @db.Uuid
+  namespace    String
+  key          String
+  request_hash String
+  response     Json?
+  created_at   DateTime @default(now()) @db.Timestamptz(3)
+
+  @@id([tenant_id, namespace, key])
+  @@index([created_at])
+}
+
+model auth_sessions {
+  id                  String    @id @default(uuid(7)) @db.Uuid
+  staff_id            String?   @db.Uuid
+  customer_id         String?   @db.Uuid
+  active_tenant_id    String?   @db.Uuid
+  token_hash          String    @unique
+  previous_token_hash String?   @unique
+  rotated_at          DateTime? @db.Timestamptz(3)
+  expires_at          DateTime  @db.Timestamptz(3)
+  absolute_expires_at DateTime  @db.Timestamptz(3)
+  revoked_at          DateTime? @db.Timestamptz(3)
+  created_at          DateTime  @default(now()) @db.Timestamptz(3)
+
+  staff    staff_users? @relation(fields: [staff_id], references: [id], onDelete: Restrict)
+  customer customers?   @relation(fields: [customer_id], references: [id], onDelete: Restrict)
+
+  @@index([staff_id])
+  @@index([customer_id])
+}
+
+model otp_challenges {
+  id          String    @id @default(uuid(7)) @db.Uuid
+  contact     String
+  code_hash   String
+  attempts    Int       @default(0)
+  expires_at  DateTime  @db.Timestamptz(3)
+  consumed_at DateTime? @db.Timestamptz(3)
+  created_at  DateTime  @default(now()) @db.Timestamptz(3)
+
+  @@index([contact, created_at])
+}
+
+/// Contadores por janela fixa. Chaves são hashes: não guardar IP ou telefone em claro.
+model rate_limits {
+  key        String   @id
+  count      Int
+  expires_at DateTime @db.Timestamptz(3)
+
+  @@index([expires_at])
+}
+
+// ---------- CRM ----------
+/// Sem regra, a etiqueta é manual. Com regra, é calculada na consulta e não tem atribuições gravadas.
+model customer_tags {
+  id         String        @id @default(uuid(7)) @db.Uuid
+  tenant_id  String        @db.Uuid
+  name       String
+  rule       Json?
+  status     active_status @default(active)
+  created_at DateTime      @default(now()) @db.Timestamptz(3)
+  updated_at DateTime      @default(now()) @updatedAt @db.Timestamptz(3)
+
+  assignments tag_assignments[]
+
+  @@unique([tenant_id, id])
+  @@unique([tenant_id, name])
+}
+
+model tag_assignments {
+  tenant_id          String   @db.Uuid
+  tag_id             String   @db.Uuid
+  tenant_customer_id String   @db.Uuid
+  assigned_by        String?  @db.Uuid
+  created_at         DateTime @default(now()) @db.Timestamptz(3)
+
+  tag      customer_tags    @relation(fields: [tenant_id, tag_id], references: [tenant_id, id], onDelete: Restrict)
+  customer tenant_customers @relation(fields: [tenant_id, tenant_customer_id], references: [tenant_id, id], onDelete: Restrict)
+
+  @@id([tag_id, tenant_customer_id])
+  @@index([tenant_customer_id])
+}
+
+/// Notas internas. Nunca aparecem para o cliente e são apagadas na anonimização.
+model customer_notes {
+  id                 String   @id @default(uuid(7)) @db.Uuid
+  tenant_id          String   @db.Uuid
+  tenant_customer_id String   @db.Uuid
+  author_id          String   @db.Uuid
+  body               String
+  created_at         DateTime @default(now()) @db.Timestamptz(3)
+
+  customer tenant_customers @relation(fields: [tenant_id, tenant_customer_id], references: [tenant_id, id], onDelete: Restrict)
+
+  @@index([tenant_customer_id])
+}
+
+/// Filtro tipado, validado por schema e compilado em SQL parametrizado. Sempre recalculado.
+model segments {
+  id          String        @id @default(uuid(7)) @db.Uuid
+  tenant_id   String        @db.Uuid
+  name        String
+  description String        @default("")
+  filter      Json
+  status      active_status @default(active)
+  created_at  DateTime      @default(now()) @db.Timestamptz(3)
+  updated_at  DateTime      @default(now()) @updatedAt @db.Timestamptz(3)
+
+  campaigns campaigns[]
+
+  @@unique([tenant_id, id])
+  @@unique([tenant_id, name])
+}
+
+// ---------- Indicações ----------
+/// Cada edição cria outra versão (trigger). A indicação mantém a versão com que foi associada.
+model referral_rules {
+  id         String   @id @default(uuid(7)) @db.Uuid
+  tenant_id  String   @db.Uuid
+  version    Int
+  active     Boolean  @default(true)
+  rules      Json
+  /// Nome de cada benefício no momento da publicação.
+  labels     Json
+  created_at DateTime @default(now()) @db.Timestamptz(3)
+
+  referrals referrals[]
+
+  @@unique([tenant_id, id])
+  @@unique([tenant_id, version])
+}
+
+model referrals {
+  id                  String          @id @default(uuid(7)) @db.Uuid
+  tenant_id           String          @db.Uuid
+  rule_id             String          @db.Uuid
+  code                String
+  referrer_id         String          @db.Uuid
+  /// Nulo enquanto o link só foi aberto.
+  referred_id         String?         @db.Uuid
+  capture_session_id  String?         @db.Uuid
+  status              referral_status @default(captured)
+  /// Motivo de rejeição ou reversão.
+  reason              String?
+  qualifying_type     String?
+  /// Visita ou compra que qualificou.
+  qualifying_event_id String?         @db.Uuid
+  unit_id             String?         @db.Uuid
+  created_at          DateTime        @default(now()) @db.Timestamptz(3)
+  associated_at       DateTime?       @db.Timestamptz(3)
+  /// Fim do prazo de devolução configurado.
+  pending_until       DateTime?       @db.Timestamptz(3)
+  qualified_at        DateTime?       @db.Timestamptz(3)
+  rewarded_at         DateTime?       @db.Timestamptz(3)
+  closed_at           DateTime?       @db.Timestamptz(3)
+
+  rule     referral_rules     @relation(fields: [tenant_id, rule_id], references: [tenant_id, id], onDelete: Restrict)
+  referrer tenant_customers   @relation("referrer", fields: [tenant_id, referrer_id], references: [tenant_id, id], onDelete: Restrict)
+  referred tenant_customers?  @relation("referred", fields: [tenant_id, referred_id], references: [tenant_id, id], onDelete: Restrict)
+  unit     units?             @relation(fields: [tenant_id, unit_id], references: [tenant_id, id], onDelete: Restrict)
+  rewards  referral_rewards[]
+
+  @@unique([tenant_id, id])
+  @@unique([tenant_id, referred_id])
+  @@unique([tenant_id, capture_session_id])
+  @@index([referrer_id, status])
+  @@index([qualifying_event_id])
+  @@index([status, pending_until])
+  @@index([tenant_id, created_at])
+}
+
+/// Um benefício por pessoa e por indicação: a unicidade impede pagar duas vezes.
+model referral_rewards {
+  id                 String                 @id @default(uuid(7)) @db.Uuid
+  tenant_id          String                 @db.Uuid
+  referral_id        String                 @db.Uuid
+  beneficiary        String
+  tenant_customer_id String                 @db.Uuid
+  kind               String
+  /// Carimbos, pontos ou centavos. Nulo em cupom e recompensa.
+  amount             BigInt?
+  label              String
+  status             referral_reward_status
+  reason             String?
+  created_at         DateTime               @default(now()) @db.Timestamptz(3)
+  closed_at          DateTime?              @db.Timestamptz(3)
+
+  referral referrals        @relation(fields: [tenant_id, referral_id], references: [tenant_id, id], onDelete: Restrict)
+  customer tenant_customers @relation(fields: [tenant_id, tenant_customer_id], references: [tenant_id, id], onDelete: Restrict)
+  ledger   benefit_ledger[]
+  grant    reward_grants?
+  coupon   coupons?
+
+  @@unique([tenant_id, id])
+  @@unique([referral_id, beneficiary])
+  @@index([tenant_customer_id, created_at])
+}
+
+// ---------- Operação ----------
+/// O arquivo fica no banco, sob RLS, e é apagado ao vencer.
+model export_jobs {
+  id           String        @id @default(uuid(7)) @db.Uuid
+  tenant_id    String        @db.Uuid
+  requested_by String        @db.Uuid
+  kind         String
+  params       Json
+  status       export_status @default(pending)
+  rows         Int?
+  content      Bytes?
+  error        String?
+  created_at   DateTime      @default(now()) @db.Timestamptz(3)
+  started_at   DateTime?     @db.Timestamptz(3)
+  expires_at   DateTime?     @db.Timestamptz(3)
+
+  @@index([status, created_at])
+  @@index([tenant_id, created_at])
+}
+
+/// Atividade fora do comum para uma pessoa revisar. Nunca bloqueia ninguém sozinha.
+model review_alerts {
+  id                 String       @id @default(uuid(7)) @db.Uuid
+  tenant_id          String       @db.Uuid
+  kind               String
+  /// Evita repetir o alerta do mesmo caso no mesmo dia.
+  dedupe_key         String
+  tenant_customer_id String?      @db.Uuid
+  staff_id           String?      @db.Uuid
+  data               Json         @default("{}")
+  status             alert_status @default(open)
+  note               String       @default("")
+  resolved_by        String?      @db.Uuid
+  created_at         DateTime     @default(now()) @db.Timestamptz(3)
+  resolved_at        DateTime?    @db.Timestamptz(3)
+
+  customer tenant_customers? @relation(fields: [tenant_id, tenant_customer_id], references: [tenant_id, id], onDelete: Restrict)
+
+  @@unique([tenant_id, dedupe_key])
+  @@index([tenant_id, status, created_at])
+}
+
+// ---------- Fase 4: mensagens, campanhas e automações ----------
+enum template_category {
+  marketing
+  utility
+}
+
+enum template_status {
+  draft
+  pending
+  approved
+  rejected
+  paused
+  disabled
+  archived
+}
+
+enum campaign_status {
+  draft
+  scheduled
+  running
+  paused
+  completed
+  cancelled
+  failed
+}
+
+enum message_status {
+  pending
+  sending
+  sent
+  delivered
+  read
+  failed
+  suppressed
+}
+
+enum automation_status {
+  draft
+  active
+  paused
+  archived
+}
+
+enum run_status {
+  done
+  skipped
+  failed
+}
+
+/// Regras de envio da empresa.
+model messaging_settings {
+  tenant_id        String   @id @db.Uuid
+  /// Horário de silêncio para ofertas, em minutos desde a meia-noite no fuso da empresa.
+  quiet_start      Int      @default(1200)
+  quiet_end        Int      @default(540)
+  /// Máximo de ofertas por cliente em 7 dias.
+  weekly_cap       Int      @default(2)
+  /// Limite de envios por minuto da empresa neste canal.
+  per_minute       Int      @default(60)
+  attribution_days Int      @default(7)
+  /// Avisos operacionais ligados: { redemption_confirmed: { templateId, since } }.
+  notifications    Json     @default("{}")
+  updated_at       DateTime @default(now()) @updatedAt @db.Timestamptz(3)
+}
+
+/// Conta do canal. Um número pertence a uma só empresa: é por ele que o webhook encontra o tenant.
+model messaging_connections {
+  id              String   @id @default(uuid(7)) @db.Uuid
+  tenant_id       String   @unique @db.Uuid
+  provider        String
+  phone_number_id String   @unique
+  waba_id         String?
+  display_phone   String
+  /// Token de acesso cifrado (AES-256-GCM). Nunca sai da API.
+  secret          String?
+  status          String   @default("active")
+  last_error      String?
+  created_at      DateTime @default(now()) @db.Timestamptz(3)
+  updated_at      DateTime @default(now()) @updatedAt @db.Timestamptz(3)
+}
+
+model message_templates {
+  id            String            @id @default(uuid(7)) @db.Uuid
+  tenant_id     String            @db.Uuid
+  name          String
+  version       Int               @default(1)
+  category      template_category
+  language      String            @default("pt_BR")
+  body          String
+  /// Nome no provedor. Inclui a versão: um modelo aprovado não muda de texto.
+  provider_name String?
+  provider_ref  String?
+  status        template_status   @default(draft)
+  status_reason String?
+  created_at    DateTime          @default(now()) @db.Timestamptz(3)
+  updated_at    DateTime          @default(now()) @updatedAt @db.Timestamptz(3)
+
+  campaigns campaigns[]
+  messages  messages[]
+
+  @@unique([tenant_id, id])
+  @@unique([tenant_id, name, version])
+  @@unique([tenant_id, provider_name])
+}
+
+model campaigns {
+  id                 String          @id @default(uuid(7)) @db.Uuid
+  tenant_id          String          @db.Uuid
+  name               String
+  objective          String          @default("")
+  template_id        String          @db.Uuid
+  /// Nulo: todos que aceitam ofertas.
+  segment_id         String?         @db.Uuid
+  /// Nulo: empresa toda. Com unidade, só quem já a frequentou.
+  unit_id            String?         @db.Uuid
+  coupon_campaign_id String?         @db.Uuid
+  max_recipients     Int?
+  attribution_days   Int             @default(7)
+  status             campaign_status @default(draft)
+  status_reason      String?
+  schedule_at        DateTime?       @db.Timestamptz(3)
+  approved_by        String?         @db.Uuid
+  approved_at        DateTime?       @db.Timestamptz(3)
+  started_at         DateTime?       @db.Timestamptz(3)
+  finished_at        DateTime?       @db.Timestamptz(3)
+  /// Público congelado no início: { matched, withoutConsent, overLimit }.
+  audience           Json?
+  created_at         DateTime        @default(now()) @db.Timestamptz(3)
+  updated_at         DateTime        @default(now()) @updatedAt @db.Timestamptz(3)
+
+  template   message_templates     @relation(fields: [tenant_id, template_id], references: [tenant_id, id], onDelete: Restrict)
+  segment    segments?             @relation(fields: [tenant_id, segment_id], references: [tenant_id, id], onDelete: Restrict)
+  unit       units?                @relation(fields: [tenant_id, unit_id], references: [tenant_id, id], onDelete: Restrict)
+  coupon     coupon_campaigns?     @relation(fields: [tenant_id, coupon_campaign_id], references: [tenant_id, id], onDelete: Restrict)
+  recipients campaign_recipients[]
+
+  @@unique([tenant_id, id])
+  @@index([status, schedule_at])
+  @@index([tenant_id, created_at])
+}
+
+model campaign_recipients {
+  id                 String         @id @default(uuid(7)) @db.Uuid
+  tenant_id          String         @db.Uuid
+  campaign_id        String         @db.Uuid
+  tenant_customer_id String         @db.Uuid
+  status             message_status @default(pending)
+  reason             String?
+  created_at         DateTime       @default(now()) @db.Timestamptz(3)
+
+  campaign campaigns        @relation(fields: [tenant_id, campaign_id], references: [tenant_id, id], onDelete: Restrict)
+  customer tenant_customers @relation(fields: [tenant_id, tenant_customer_id], references: [tenant_id, id], onDelete: Restrict)
+  message  messages?
+  coupon   coupons?
+
+  @@unique([tenant_id, id])
+  @@unique([campaign_id, tenant_customer_id])
+  @@index([campaign_id, status])
+}
+
+model automation_rules {
+  id           String            @id @default(uuid(7)) @db.Uuid
+  tenant_id    String            @db.Uuid
+  name         String
+  version      Int               @default(1)
+  /// Gatilho, condições, ações e limites, validados por schema.
+  definition   Json
+  status       automation_status @default(draft)
+  /// Só acontecimentos posteriores contam: ativar não dispara o passado.
+  activated_at DateTime?         @db.Timestamptz(3)
+  created_at   DateTime          @default(now()) @db.Timestamptz(3)
+  updated_at   DateTime          @default(now()) @updatedAt @db.Timestamptz(3)
+
+  runs automation_runs[]
+
+  @@unique([tenant_id, id])
+  @@unique([tenant_id, name])
+}
+
+model automation_runs {
+  id                 String     @id @default(uuid(7)) @db.Uuid
+  tenant_id          String     @db.Uuid
+  rule_id            String     @db.Uuid
+  rule_version       Int
+  tenant_customer_id String     @db.Uuid
+  trigger_event      String
+  /// Uma execução por acontecimento, em qualquer reinício ou concorrência.
+  execution_key      String
+  context            Json       @default("{}")
+  status             run_status
+  /// Motivo de não executar ou código seguro da falha.
+  reason             String?
+  attempts           Int        @default(1)
+  next_attempt_at    DateTime?  @db.Timestamptz(3)
+  /// O que foi feito: { benefit, tag }.
+  result             Json       @default("{}")
+  created_at         DateTime   @default(now()) @db.Timestamptz(3)
+  finished_at        DateTime?  @db.Timestamptz(3)
+
+  rule     automation_rules @relation(fields: [tenant_id, rule_id], references: [tenant_id, id], onDelete: Restrict)
+  customer tenant_customers @relation(fields: [tenant_id, tenant_customer_id], references: [tenant_id, id], onDelete: Restrict)
+  message  messages?
+  ledger   benefit_ledger[]
+  grant    reward_grants?
+  coupon   coupons?
+
+  @@unique([tenant_id, id])
+  @@unique([tenant_id, execution_key])
+  @@index([rule_id, created_at])
+  @@index([rule_id, tenant_customer_id])
+  @@index([status, next_attempt_at])
+}
+
+/// Fila durável de envio e histórico de comunicação. O telefone e o texto final não são gravados.
+model messages {
+  id                 String            @id @default(uuid(7)) @db.Uuid
+  tenant_id          String            @db.Uuid
+  tenant_customer_id String            @db.Uuid
+  channel            String            @default("whatsapp")
+  purpose            template_category
+  template_id        String            @db.Uuid
+  recipient_id       String?           @db.Uuid
+  run_id             String?           @db.Uuid
+  idempotency_key    String
+  /// Valores das variáveis, sem o nome do cliente.
+  variables          Json              @default("{}")
+  status             message_status    @default(pending)
+  /// Código seguro de supressão ou falha.
+  reason             String?
+  provider_code      Int?
+  provider_id        String?
+  attempts           Int               @default(0)
+  next_attempt_at    DateTime          @default(now()) @db.Timestamptz(3)
+  attempted_at       DateTime?         @db.Timestamptz(3)
+  /// Depois disso o aviso perde o sentido e não é mais enviado.
+  expires_at         DateTime?         @db.Timestamptz(3)
+  created_at         DateTime          @default(now()) @db.Timestamptz(3)
+  sent_at            DateTime?         @db.Timestamptz(3)
+  delivered_at       DateTime?         @db.Timestamptz(3)
+  read_at            DateTime?         @db.Timestamptz(3)
+  failed_at          DateTime?         @db.Timestamptz(3)
+
+  customer  tenant_customers     @relation(fields: [tenant_id, tenant_customer_id], references: [tenant_id, id], onDelete: Restrict)
+  template  message_templates    @relation(fields: [tenant_id, template_id], references: [tenant_id, id], onDelete: Restrict)
+  recipient campaign_recipients? @relation(fields: [tenant_id, recipient_id], references: [tenant_id, id], onDelete: Restrict)
+  run       automation_runs?     @relation(fields: [tenant_id, run_id], references: [tenant_id, id], onDelete: Restrict)
+
+  @@unique([tenant_id, id])
+  @@unique([tenant_id, idempotency_key])
+  @@unique([tenant_id, recipient_id])
+  @@unique([tenant_id, run_id])
+  @@unique([tenant_id, provider_id])
+  @@index([status, next_attempt_at])
+  @@index([tenant_id, attempted_at])
+  @@index([tenant_customer_id, sent_at])
+}
+
+/// Só a identificação do evento, para descartar repetição. O conteúdo não é gravado.
+model webhook_events {
+  tenant_id   String   @db.Uuid
+  dedupe_key  String
+  provider    String
+  received_at DateTime @default(now()) @db.Timestamptz(3)
+
+  @@id([tenant_id, dedupe_key])
+  @@index([received_at])
+}
+
+enum wallet_provider {
+  apple
+  google
+}
+
+/// Cartão emitido em uma carteira. O banco é a verdade; o conteúdo no aparelho pode estar atrasado.
+model wallet_passes {
+  id                 String          @id @default(uuid(7)) @db.Uuid
+  tenant_id          String          @db.Uuid
+  tenant_customer_id String          @db.Uuid
+  /// Programa em destaque no cartão.
+  program_id         String?         @db.Uuid
+  provider           wallet_provider
+  /// Identificador do cartão no provedor.
+  provider_ref       String          @unique
+  /// Identifica o cliente no atendimento, como o telefone. Não autoriza resgate.
+  code               String
+  status             active_status   @default(active)
+  revoked_reason     String?
+  /// Sobe a cada mudança de conteúdo. Está em dia quando synced_version é igual.
+  version            Int             @default(0)
+  synced_version     Int             @default(0)
+  content_hash       String?
+  content_at         DateTime        @default(now()) @db.Timestamptz(3)
+  synced_at          DateTime?       @db.Timestamptz(3)
+  /// Google: alguém salvou o cartão. Na Apple, vale o registro dos aparelhos.
+  saved              Boolean         @default(false)
+  /// Próxima conferência. Mudanças de saldo ou estado antecipam por gatilho.
+  due_at             DateTime        @default(now()) @db.Timestamptz(3)
+  attempts           Int             @default(0)
+  last_error         String?
+  created_at         DateTime        @default(now()) @db.Timestamptz(3)
+  updated_at         DateTime        @default(now()) @updatedAt @db.Timestamptz(3)
+
+  customer tenant_customers @relation(fields: [tenant_id, tenant_customer_id], references: [tenant_id, id], onDelete: Restrict)
+  program  programs?        @relation(fields: [tenant_id, program_id], references: [tenant_id, id], onDelete: Restrict)
+  devices  wallet_devices[]
+
+  @@unique([tenant_id, id])
+  @@unique([tenant_id, code])
+  @@index([tenant_customer_id])
+  @@index([due_at])
+}
+
+/// Aparelho Apple que pediu para ser avisado de mudanças.
+model wallet_devices {
+  id         String   @id @default(uuid(7)) @db.Uuid
+  tenant_id  String   @db.Uuid
+  pass_id    String   @db.Uuid
+  device_id  String
+  push_token String
+  created_at DateTime @default(now()) @db.Timestamptz(3)
+  updated_at DateTime @default(now()) @updatedAt @db.Timestamptz(3)
+
+  pass wallet_passes @relation(fields: [tenant_id, pass_id], references: [tenant_id, id], onDelete: Restrict)
+
+  @@unique([pass_id, device_id])
+  @@index([device_id])
+}
+
+/// Classe do Google Wallet de cada empresa: última versão enviada.
+model wallet_classes {
+  tenant_id    String   @id @db.Uuid
+  content_hash String
+  synced_at    DateTime @db.Timestamptz(3)
+}
+
+// ---------- Integrações ----------
+model integrations {
+  id            String    @id @default(uuid(7)) @db.Uuid
+  tenant_id     String    @db.Uuid
+  /// api, pos ou ecommerce
+  type          String
+  name          String
+  /// active, paused ou archived
+  status        String    @default("active")
+  all_units     Boolean   @default(true)
+  last_event_at DateTime? @db.Timestamptz(3)
+  created_at    DateTime  @default(now()) @db.Timestamptz(3)
+  updated_at    DateTime  @default(now()) @updatedAt @db.Timestamptz(3)
+
+  units       integration_units[]
+  credentials integration_credentials[]
+  events      integration_events[]
+
+  @@unique([tenant_id, id])
+}
+
+model integration_units {
+  tenant_id      String @db.Uuid
+  integration_id String @db.Uuid
+  unit_id        String @db.Uuid
+
+  integration integrations @relation(fields: [tenant_id, integration_id], references: [tenant_id, id], onDelete: Cascade)
+  unit        units        @relation(fields: [tenant_id, unit_id], references: [tenant_id, id], onDelete: Restrict)
+
+  @@id([integration_id, unit_id])
+}
+
+model integration_credentials {
+  id             String    @id @default(uuid(7)) @db.Uuid
+  tenant_id      String    @db.Uuid
+  integration_id String    @db.Uuid
+  /// Chave de teste valida e calcula tudo, mas não grava efeitos.
+  test           Boolean
+  /// Começo da chave, só para reconhecer no painel.
+  prefix         String
+  key_hash       String    @unique
+  scopes         String[]
+  expires_at     DateTime? @db.Timestamptz(3)
+  revoked_at     DateTime? @db.Timestamptz(3)
+  last_used_at   DateTime? @db.Timestamptz(3)
+  created_by     String    @db.Uuid
+  created_at     DateTime  @default(now()) @db.Timestamptz(3)
+
+  integration integrations @relation(fields: [tenant_id, integration_id], references: [tenant_id, id], onDelete: Restrict)
+
+  @@index([integration_id])
+}
+
+model integration_events {
+  id                 String    @id @default(uuid(7)) @db.Uuid
+  tenant_id          String    @db.Uuid
+  integration_id     String    @db.Uuid
+  /// Identificador do evento no sistema de origem.
+  event_id           String
+  test               Boolean   @default(false)
+  type               String
+  /// Venda, visita ou resgate a que o evento se refere.
+  reference          String?
+  request_hash       String
+  /// Conteúdo validado, sem telefone nem código do cliente.
+  payload            Json
+  /// processing, processed, pending, rejected ou dismissed
+  status             String    @default("processing")
+  reason_code        String?
+  reason             String?
+  result             Json?
+  attempts           Int       @default(1)
+  tenant_customer_id String?   @db.Uuid
+  /// Como a origem identificou o cliente, mascarado.
+  customer_hint      String?
+  occurred_at        DateTime  @db.Timestamptz(3)
+  received_at        DateTime  @default(now()) @db.Timestamptz(3)
+  processed_at       DateTime? @db.Timestamptz(3)
+
+  integration integrations      @relation(fields: [tenant_id, integration_id], references: [tenant_id, id], onDelete: Restrict)
+  customer    tenant_customers? @relation(fields: [tenant_id, tenant_customer_id], references: [tenant_id, id], onDelete: Restrict)
+
+  @@unique([integration_id, test, event_id])
+  @@index([tenant_id, status, received_at])
+  @@index([integration_id, reference])
+}
+
+model webhook_endpoints {
+  id              String    @id @default(uuid(7)) @db.Uuid
+  tenant_id       String    @db.Uuid
+  url             String
+  events          String[]
+  /// active, paused ou archived
+  status          String    @default("active")
+  /// Segredo de assinatura cifrado. O anterior vale por 24 horas depois da troca.
+  secret          String
+  previous_secret String?
+  previous_until  DateTime? @db.Timestamptz(3)
+  last_success_at DateTime? @db.Timestamptz(3)
+  last_error_at   DateTime? @db.Timestamptz(3)
+  last_error      String?
+  created_at      DateTime  @default(now()) @db.Timestamptz(3)
+  updated_at      DateTime  @default(now()) @updatedAt @db.Timestamptz(3)
+
+  deliveries webhook_deliveries[]
+
+  @@unique([tenant_id, id])
+}
+
+model webhook_deliveries {
+  id              String    @id @default(uuid(7)) @db.Uuid
+  tenant_id       String    @db.Uuid
+  endpoint_id     String    @db.Uuid
+  event_id        String    @db.Uuid
+  type            String
+  payload         Json
+  event_at        DateTime  @db.Timestamptz(3)
+  /// pending, delivered, failed ou cancelled
+  status          String    @default("pending")
+  attempts        Int       @default(0)
+  next_attempt_at DateTime  @default(now()) @db.Timestamptz(3)
+  response_status Int?
+  last_error      String?
+  created_at      DateTime  @default(now()) @db.Timestamptz(3)
+  delivered_at    DateTime? @db.Timestamptz(3)
+
+  endpoint webhook_endpoints @relation(fields: [tenant_id, endpoint_id], references: [tenant_id, id], onDelete: Restrict)
+
+  @@unique([endpoint_id, event_id])
+  @@index([status, next_attempt_at])
+  @@index([tenant_id, created_at])
+}
+
+// ---------- Planos e assinatura ----------
+model plans {
+  id          String   @id @default(uuid(7)) @db.Uuid
+  name        String   @unique
+  description String   @default("")
+  /// Nulo: preço ainda não definido.
+  price_cents BigInt?
+  /// active ou archived
+  status      String   @default("active")
+  /// Plano das empresas novas. Só um.
+  is_default  Boolean  @default(false)
+  features    String[]
+  /// Limite ausente ou nulo: sem limite.
+  limits      Json     @default("{}")
+  /// Zero: sem período de avaliação.
+  trial_days  Int      @default(0)
+  /// Dias de tolerância depois do vencimento, antes de suspender.
+  grace_days  Int      @default(7)
+  created_at  DateTime @default(now()) @db.Timestamptz(3)
+  updated_at  DateTime @default(now()) @updatedAt @db.Timestamptz(3)
+
+  subscriptions subscriptions[] @relation("plan")
+  pending       subscriptions[] @relation("pending_plan")
+}
+
+model subscriptions {
+  tenant_id       String    @id @db.Uuid
+  plan_id         String    @db.Uuid
+  /// trial, active, pending, overdue, cancelled ou suspended
+  status          String
+  /// manual (plataforma) ou nome do provedor de cobrança
+  provider        String    @default("manual")
+  provider_ref    String?   @unique
+  period_start    DateTime  @default(now()) @db.Timestamptz(3)
+  /// Nulo: sem vencimento.
+  period_end      DateTime? @db.Timestamptz(3)
+  grace_until     DateTime? @db.Timestamptz(3)
+  /// Troca de plano que espera a confirmação do pagamento.
+  pending_plan_id String?   @db.Uuid
+  checkout_ref    String?   @unique
+  /// Recursos e limites desta empresa que valem sobre os do plano.
+  overrides       Json      @default("{}")
+  /// Instante do último evento de cobrança aplicado: evento mais antigo é ignorado.
+  last_event_at   DateTime? @db.Timestamptz(3)
+  created_at      DateTime  @default(now()) @db.Timestamptz(3)
+  updated_at      DateTime  @default(now()) @updatedAt @db.Timestamptz(3)
+
+  tenant       tenants @relation(fields: [tenant_id], references: [id], onDelete: Restrict)
+  plan         plans   @relation("plan", fields: [plan_id], references: [id], onDelete: Restrict)
+  pending_plan plans?  @relation("pending_plan", fields: [pending_plan_id], references: [id], onDelete: Restrict)
+
+  @@index([status, period_end])
+}
+
+model billing_events {
+  tenant_id   String   @db.Uuid
+  provider    String
+  event_id    String
+  type        String
+  applied     Boolean
+  occurred_at DateTime @db.Timestamptz(3)
+  received_at DateTime @default(now()) @db.Timestamptz(3)
+
+  @@id([provider, event_id])
+  @@index([tenant_id, received_at])
+}
+
+/// Consulta excepcional da plataforma aos dados de uma empresa, com motivo e prazo.
+model support_accesses {
+  id         String    @id @default(uuid(7)) @db.Uuid
+  tenant_id  String    @db.Uuid
+  staff_id   String    @db.Uuid
+  reason     String
+  expires_at DateTime  @db.Timestamptz(3)
+  ended_at   DateTime? @db.Timestamptz(3)
+  created_at DateTime  @default(now()) @db.Timestamptz(3)
+
+  @@index([tenant_id, staff_id, expires_at])
+}

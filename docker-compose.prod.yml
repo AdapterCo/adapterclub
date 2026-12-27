@@ -1,0 +1,67 @@
+# Proposta para o VPS. Não executar sem autorização e sem seguir docs/operations/README.md.
+# Staging no mesmo servidor: use -p adapter-club-staging, CLUB_ALIAS=adapter-club-staging e CLUB_ENV_FILE=.env.staging.
+# Nenhuma porta é publicada: o gateway existente chega pelos aliases em proxy_network.
+name: adapter-club
+
+x-defaults: &defaults
+  restart: unless-stopped
+  logging: { driver: json-file, options: { max-size: 10m, max-file: "5" } }
+  security_opt: ["no-new-privileges:true"]
+
+services:
+  postgres:
+    <<: *defaults
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: club_owner
+      POSTGRES_DB: adapter_club
+      POSTGRES_PASSWORD: ${CLUB_DB_OWNER_PASSWORD:?defina}
+    volumes: [club_postgres:/var/lib/postgresql/data]
+    networks: [internal]
+    healthcheck: { test: ["CMD-SHELL", "pg_isready -U club_owner -d adapter_club"], interval: 10s, retries: 12 }
+  redis:
+    <<: *defaults
+    image: redis:8-alpine
+    command: ["redis-server", "--appendonly", "yes", "--maxmemory-policy", "noeviction"]
+    volumes: [club_redis:/data]
+    networks: [internal]
+    healthcheck: { test: ["CMD", "redis-cli", "ping"], interval: 10s, retries: 12 }
+  migrate:
+    image: ${CLUB_REGISTRY:?defina}/adapter-club-migrate:${CLUB_TAG:?defina}
+    profiles: [migrate]
+    environment:
+      MIGRATION_DATABASE_URL: ${MIGRATION_DATABASE_URL:?defina}
+      DATABASE_URL: ${DATABASE_URL:?defina}
+    networks: [internal]
+    depends_on: { postgres: { condition: service_healthy } }
+  api:
+    <<: *defaults
+    image: ${CLUB_REGISTRY}/adapter-club-api:${CLUB_TAG}
+    env_file: ["${CLUB_ENV_FILE:-.env.production}"]
+    environment: { STORAGE_DIR: /data/files }
+    volumes: [club_files:/data/files]
+    networks: { internal: {}, proxy: { aliases: ["${CLUB_ALIAS:-adapter-club}-api"] } }
+    depends_on: { postgres: { condition: service_healthy }, redis: { condition: service_healthy } }
+  worker:
+    <<: *defaults
+    image: ${CLUB_REGISTRY}/adapter-club-worker:${CLUB_TAG}
+    env_file: ["${CLUB_ENV_FILE:-.env.production}"]
+    # egress: WhatsApp, carteiras e webhooks, sem expor o worker ao gateway.
+    networks: [internal, egress]
+    depends_on: { postgres: { condition: service_healthy }, redis: { condition: service_healthy } }
+  admin:
+    <<: *defaults
+    image: ${CLUB_REGISTRY}/adapter-club-admin:${CLUB_TAG}
+    networks: { proxy: { aliases: ["${CLUB_ALIAS:-adapter-club}-admin"] } }
+  card:
+    <<: *defaults
+    image: ${CLUB_REGISTRY}/adapter-club-card:${CLUB_TAG}
+    environment: { API_INTERNAL_URL: "http://${CLUB_ALIAS:-adapter-club}-api:4000" }
+    networks: { proxy: { aliases: ["${CLUB_ALIAS:-adapter-club}-card"] } }
+
+networks:
+  internal: { internal: true }
+  egress: {}
+  proxy: { external: true, name: proxy_network }
+
+volumes: { club_postgres: {}, club_redis: {}, club_files: {} }

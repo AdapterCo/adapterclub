@@ -1,0 +1,78 @@
+# Roteiro de lançamento
+
+Situação em 27/12/2026: o sistema está pronto para staging. **Não está pronto para produção.** Falta tudo o que está sem marca abaixo.
+
+## 1. Antes de qualquer cliente real
+
+Depende do proprietário:
+
+- [ ] Provedor do código de acesso (SMS ou WhatsApp) e de e-mail. Sem eles a produção não inicia.
+- [ ] Revisão jurídica dos termos, do aviso de privacidade, dos prazos de retenção e do cashback. Ver [dados pessoais](../security/lgpd.md).
+- [ ] Revisão contábil do cashback.
+- [ ] Domínios, DNS e certificados. O curinga atual não cobre `api.club.adapterco.com.br`.
+- [ ] Autorização para usar o VPS, com espaço e memória conferidos.
+- [ ] Planos, preços, dias de avaliação e de tolerância. Até lá, todas as empresas têm acesso completo.
+- [ ] Identidade visual final.
+
+Pode ficar para depois do piloto, com o recurso desligado: WhatsApp, Apple Wallet, Google Wallet, cobrança e PDVs. Os passos de cada um estão em [integrações](../integrations/README.md).
+
+## 2. Staging
+
+1. Coloque o projeto em um repositório Git privado e confirme que o CI passa inteiro. Ele nunca foi executado.
+2. Publique as imagens com uma tag nova. As imagens do painel e do cartão guardam o endereço da API: gere uma por ambiente.
+3. Siga o [deploy](../operations/README.md) com projeto, aliases, domínios, banco e segredos próprios de staging. Use só dados fictícios.
+4. Mantenha `OTP_PROVIDER=dev` e `EMAIL_PROVIDER=dev`. Os códigos aparecem em `/plataforma/operacao`, só para a administração.
+5. Cadastre-se no painel, rode `platform:admin` e ligue a verificação em duas etapas.
+6. Confira o IP: erre a senha de dois aparelhos em redes diferentes e veja se os limites são separados. Se não forem, ajuste `TRUST_PROXY_HOPS`.
+7. Rode a cópia de segurança e o ensaio de restauração.
+8. Reinicie o Redis, o worker e a API durante o uso. Nada pode se perder nem duplicar.
+
+## 3. Homologação em aparelhos reais
+
+Faça em staging e anote aparelho, sistema, navegador, data e resultado.
+
+| Teste | iPhone, Safari | Android, Chrome | Esperado |
+|---|---|---|---|
+| Ler o QR impresso pela câmera | [ ] | [ ] | Abre a página da empresa |
+| Encostar na tag NFC gravada com a mesma URL | [ ] | [ ] | Abre exatamente a mesma página, sem dar carimbo |
+| Cadastro com código, recusando ofertas | [ ] | [ ] | Cartão criado sem ofertas |
+| Leitura do QR do cliente pelo atendente | [ ] | [ ] | Cliente identificado em poucos segundos |
+| Visita, compra, resgate e estorno | [ ] | [ ] | Saldo igual no painel e no cartão |
+| Perder a rede ao confirmar e tentar de novo | [ ] | [ ] | Um só lançamento |
+| VoiceOver ou TalkBack no cadastro e no cartão | [ ] | [ ] | Campos, erros e saldos lidos em ordem |
+| Texto do sistema no maior tamanho | [ ] | [ ] | Nada cortado |
+
+Para gravar a tag, copie a URL em QR Code e NFC e grave como endereço, com qualquer aplicativo de gravação. Compare com o QR antes de bloquear a tag.
+
+## 4. Entrada em produção
+
+Só depois de staging aprovado e com autorização por escrito.
+
+- [ ] Cópia de segurança feita e restaurada no mesmo dia.
+- [ ] `.env.production` a partir de [`infra/env.production.example`](../../infra/env.production.example), com permissão 600 e segredos novos.
+- [ ] Alertas de [`infra/monitoring/alerts.yml`](../../infra/monitoring/alerts.yml) ligados e um disparo de teste recebido.
+- [ ] Duas pessoas com acesso à administração, ambas com verificação em duas etapas.
+- [ ] Contato para incidentes e para pedidos de dados pessoais definidos.
+- [ ] Saúde dos projetos vizinhos registrada antes e depois.
+- [ ] Primeiro cadastro, visita e resgate reais feitos pela própria equipe.
+
+**Voltar atrás** se houver erro em mais de 1% das requisições por 5 minutos, saldo divergente ou projeto vizinho afetado. O procedimento está em [operação](../operations/README.md).
+
+## 5. Piloto
+
+Comece com uma empresa por duas semanas. Avance quando não houver saldo divergente, os alertas críticos estiverem resolvidos e a equipe da loja atender sem ajuda.
+
+## Metas iniciais de operação
+
+São propostas. Revise com os dados do piloto.
+
+| Meta | Valor | Medido em 27/12/2026 |
+|---|---|---|
+| Resposta comum, p95 | até 500 ms | 306 ms com 40 pessoas simultâneas |
+| Relatórios e segmentos | até 3 s | até 2 s com 20 mil clientes |
+| Erros do servidor | abaixo de 0,1% | nenhum na carga |
+| Disponibilidade mensal | 99,5% | a medir |
+| Perda máxima de dados | 24 horas, pela cópia diária | a ensaiar no servidor |
+| Tempo para restaurar | 2 horas | a ensaiar no servidor |
+
+A medição usou um computador de desenvolvimento, uma só instância da API e 265 MB de dados. Repita em staging com `pnpm test:load`; ele cria e apaga um banco próprio.

@@ -1,0 +1,90 @@
+name: CI
+on:
+  push: { branches: [main] }
+  pull_request:
+permissions: { contents: read }
+concurrency: { group: "ci-${{ github.ref }}", cancel-in-progress: true }
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      redis:
+        image: redis:8-alpine
+        ports: ["6379:6379"]
+        options: --health-cmd "redis-cli ping" --health-interval 5s --health-retries 10
+    env:
+      TEST_REDIS_URL: redis://localhost:6379
+    steps:
+      - uses: actions/checkout@v5
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v5
+        with: { node-version: 24, cache: pnpm }
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm lint
+      - run: pnpm typecheck
+      # PostgreSQL real, iniciado pelos próprios testes.
+      - run: pnpm test
+      - run: pnpm build
+      - run: pnpm exec playwright install --with-deps chromium
+      - run: pnpm test:e2e
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with: { name: e2e, path: "playwright-report\ntest-results", retention-days: 7 }
+
+  browsers:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    strategy: { fail-fast: false, matrix: { browser: [firefox, webkit] } }
+    steps:
+      - uses: actions/checkout@v5
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v5
+        with: { node-version: 24, cache: pnpm }
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm exec playwright install --with-deps ${{ matrix.browser }}
+      - run: pnpm test:e2e
+        env: { E2E_BROWSER: "${{ matrix.browser }}" }
+
+  dependencies:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v5
+        with: { node-version: 24 }
+      # Só informa enquanto as correções citadas em docs/security não forem aplicadas. Depois, remova continue-on-error.
+      - run: pnpm audit --prod --audit-level high
+        continue-on-error: true
+
+  # Imagens, subida completa com Redis, cópia de segurança e restauração.
+  containers:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env: { CLUB_COMPOSE_FILE: docker-compose.yml, COMPOSE_PROFILES: app }
+    steps:
+      - uses: actions/checkout@v5
+      - run: docker compose --profile app build
+      - run: docker compose --profile app up -d
+      - name: Esperar todos ficarem saudáveis
+        run: |
+          for service in api worker admin card; do
+            for _ in $(seq 60); do
+              [ "$(docker inspect --format '{{.State.Health.Status}}' "$(docker compose --profile app ps -q "$service")")" = healthy ] && continue 2
+              sleep 3
+            done
+            docker compose --profile app logs --tail 100 "$service"; exit 1
+          done
+      - name: Copiar e ensaiar a restauração
+        run: |
+          openssl rand -hex 32 > "$RUNNER_TEMP/backup.key"
+          export BACKUP_DIR="$RUNNER_TEMP/backup" BACKUP_PASSPHRASE_FILE="$RUNNER_TEMP/backup.key"
+          bash infra/backup/backup.sh
+          bash infra/backup/restore-drill.sh "$(ls -d "$BACKUP_DIR"/2*)"
+      - name: Procurar falhas graves nas imagens
+        run: |
+          for image in $(docker compose --profile app config --images | grep adapter-club); do
+            docker run --rm -v /var/run/docker.sock:/var/run/docker.sock aquasec/trivy:latest image --severity CRITICAL,HIGH --ignore-unfixed --exit-code 1 "$image"
+          done

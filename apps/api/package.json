@@ -1,0 +1,40 @@
+{
+  "name": "@club/api",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "dev": "tsx watch --env-file=../../.env src/main.ts",
+    "build": "esbuild src/main.ts --bundle --platform=node --format=esm --target=node24 --packages=external --alias:@club/domain=../../packages/domain/src/index.ts --alias:@club/db=../../packages/db/src/index.ts --alias:@club/config=../../packages/config/src/index.ts --alias:@club/contracts=../../packages/contracts/src/index.ts --outfile=dist/main.js --sourcemap",
+    "start": "node dist/main.js"
+  },
+  "dependencies": {
+    "@club/config": "workspace:*",
+    "@club/contracts": "workspace:*",
+    "@club/db": "workspace:*",
+    "@club/domain": "workspace:*",
+    "@nestjs/common": "11.2.15",
+    "@nestjs/core": "11.2.15",
+    "@nestjs/platform-express": "11.2.15",
+    "@nestjs/swagger": "11.4.8",
+    "@node-rs/argon2": "2.2.2",
+    "@prisma/adapter-pg": "7.10.1",
+    "@prisma/client": "7.10.1",
+    "cookie-parser": "1.4.7",
+    "helmet": "8.3.1",
+    "ioredis": "5.11.1",
+    "libphonenumber-js": "1.13.19",
+    "pino": "10.4.0",
+    "qrcode": "1.5.4",
+    "reflect-metadata": "0.2.2",
+    "rxjs": "7.8.2",
+    "sharp": "0.35.6",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@types/cookie-parser": "1.4.10",
+    "@types/express": "5.0.6",
+    "@types/multer": "2.3.0",
+    "@types/qrcode": "1.5.6"
+  }
+}

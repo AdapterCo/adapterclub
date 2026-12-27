@@ -1,0 +1,6 @@
+{
+  "extends": "./tsconfig.base.json",
+  "compilerOptions": { "types": ["node", "multer"], "jsx": "react-jsx" },
+  "include": ["packages", "apps/api", "apps/worker", "tests", "*.config.ts"],
+  "exclude": ["**/dist", "**/node_modules", "packages/ui"]
+}

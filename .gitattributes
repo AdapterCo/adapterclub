@@ -1,0 +1,2 @@
+# Fim de linha igual em qualquer máquina: scripts rodam no Linux e o checksum das migrations não muda.
+* text=auto eol=lf

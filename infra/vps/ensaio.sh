@@ -15,17 +15,31 @@ fail() {
 site() { curl -sk --max-time 20 --resolve "$domain:443:127.0.0.1" "$@"; }
 neighbor() { docker run --rm --network traefik9 curlimages/curl -s --max-time 5 http://api/ | grep -q 'Name: vizinho'; }
 
+trap 'echo "::error title=Ensaio do deploy::parou na linha $LINENO: $BASH_COMMAND"' ERR
+# Baixar imagens e entrar em uma rede recém-criada pode falhar uma vez sem ter defeito.
+retry() {
+  local n
+  for n in 1 2 3 4; do
+    "$@" 2> "$RUNNER_TEMP/ensaio.err" && return 0
+    echo "::warning title=Ensaio, tentativa $n::$1 $2: $(tail -n 3 "$RUNNER_TEMP/ensaio.err" | tr '\n' ' ')"
+    sleep $((n * 5))
+  done
+  return 1
+}
+start() { docker rm --force "$1" >/dev/null 2>&1 || true; docker run -d --name "$@"; }
+
 docker swarm init --advertise-addr 127.0.0.1 >/dev/null
 docker network create --driver overlay --attachable traefik9
+for image in traefik:3.6.7 traefik/whoami curlimages/curl postgres:17-alpine redis:8-alpine; do retry docker pull --quiet "$image"; done
 # O emissor de certificados é falso: o ensaio não pede nada ao Let's Encrypt.
-docker run -d --name ensaio-traefik --network traefik9 -p 80:80 -p 443:443 -v /var/run/docker.sock:/var/run/docker.sock:ro \
+retry start ensaio-traefik --network traefik9 -p 80:80 -p 443:443 -v /var/run/docker.sock:/var/run/docker.sock:ro \
   traefik:3.6.7 --providers.docker=true --entrypoints.http.address=:80 --entrypoints.https.address=:443 \
   --certificatesresolvers.letsencrypt.acme.httpchallenge.entrypoint=http --certificatesresolvers.letsencrypt.acme.storage=/acme.json \
   --certificatesresolvers.letsencrypt.acme.email=ensaio@exemplo.test --certificatesresolvers.letsencrypt.acme.caserver=https://127.0.0.1:9/nenhum
 # O vizinho usa os nomes que o Adapter Club não pode tomar.
-docker run -d --name vizinho --network traefik9 --network-alias api --network-alias admin --network-alias card \
+retry start vizinho --network traefik9 --network-alias api --network-alias admin --network-alias card \
   --network-alias redis --network-alias postgres traefik/whoami --name vizinho
-sleep 3
+for _ in $(seq 10); do neighbor && break; sleep 2; done
 neighbor || fail "o vizinho não subiu"
 
 bash infra/vps/preparar.sh

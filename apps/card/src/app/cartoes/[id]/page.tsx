@@ -161,6 +161,7 @@ export default function CardPage({ params }: { params: Promise<{ id: string }> }
         <Balances card={card} />
         {!card.programs.length && !card.balances.length && <Notice>{name} não tem programa ativo no momento.</Notice>}
         <Button className="min-h-13 text-lg" onClick={() => setIdentifying(true)}>Mostrar código</Button>
+        {!card.confirmed && <Notice>Você já está juntando benefícios. Para poder usá-los, mostre seu código à equipe na próxima visita: ela confirma seu cadastro na hora.</Notice>}
       </div>
       {ready.length > 0 && (
         <section>

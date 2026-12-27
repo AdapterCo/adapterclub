@@ -5,6 +5,7 @@ import { api, formatDate, useAction, useIdempotencyKey } from '@club/ui/client';
 import { BalanceCard } from '@club/ui/money';
 import { useState } from 'react';
 import { Denied, useSession } from '@/lib/session';
+import { ConfirmCustomer, ReleaseDevice } from './access';
 import { Catalog, Redemption } from './exchange';
 import { PurchaseDialog, PurchaseReceipt } from './purchase';
 import { Scanner } from './scanner';
@@ -38,6 +39,7 @@ export default function AttendancePage() {
   const [receipt, setReceipt] = useState<VisitResult | null>(null);
   const [bought, setBought] = useState<PurchaseConfirmed | null>(null);
   const [message, setMessage] = useState<string | null>(null);
+  const [shownCode, setShownCode] = useState<string | null>(null);
   const search = useAction();
   const visit = useAction();
   const keys = useIdempotencyKey();
@@ -56,6 +58,7 @@ export default function AttendancePage() {
     ]);
     setBranding(brand);
     setCustomer(found);
+    setShownCode(isCode(value) ? value : null);
     setQuery('');
   });
   const refresh = async (id: string) => setCustomer(await api<AttendanceCustomer>('GET', `/tenant/customers/${id}`));
@@ -68,6 +71,7 @@ export default function AttendancePage() {
     await refresh(customer!.id);
   });
   const done = (text: string | null) => { setMessage(text); void visit.run(() => refresh(customer!.id)); };
+  const settled = (updated: AttendanceCustomer, text: string) => { setCustomer(updated); setMessage(text); };
   const unit = active.units.find((u) => u.id === unitId);
   const available = customer?.grants.filter((g) => g.status === 'available') ?? [];
 
@@ -92,7 +96,12 @@ export default function AttendancePage() {
         <div className="grid gap-6">
           {!unit && <Notice tone="warn">Você ainda não tem uma unidade ativa. Peça acesso a um responsável.</Notice>}
           {!customer && unit && <p className="rounded-xl border-2 border-dashed border-line p-8 text-center text-muted">Peça ao cliente o código do cartão ou o telefone cadastrado para começar.</p>}
-          {customer && (
+          {customer?.deviceRequestId && (
+            <Panel title={customer.name}>
+              {can('loyalty.issue') ? <ReleaseDevice key={customer.deviceRequestId} customer={customer} onDone={settled} onCancel={() => setCustomer(null)} /> : <Notice tone="warn">Seu perfil não permite liberar cartões. Chame um responsável.</Notice>}
+            </Panel>
+          )}
+          {customer && !customer.deviceRequestId && (
             <Panel title={customer.name} action={<span className="text-muted">{customer.phone}</span>}>
               <div className="grid gap-5">
                 {customer.status !== 'active' && <Notice tone="warn">Este cliente está inativo.</Notice>}
@@ -102,6 +111,9 @@ export default function AttendancePage() {
                   {message && <Notice tone="ok">{message}</Notice>}
                 </div>
                 <Failure error={visit.error} />
+                {!customer.confirmed && customer.status === 'active' && (can('loyalty.issue')
+                  ? <ConfirmCustomer key={customer.id} customer={customer} code={shownCode} onDone={settled} />
+                  : <Notice tone="warn">Este cliente ainda não foi confirmado e não pode usar benefícios.</Notice>)}
                 {can('loyalty.issue') && unit && (
                   <div className="flex flex-wrap items-center gap-3">
                     {receipt
@@ -120,7 +132,7 @@ export default function AttendancePage() {
                       {available.map((g) => (
                         <li key={g.id} className="flex flex-wrap items-center justify-between gap-3 rounded-lg bg-warn-soft p-4">
                           <span><strong className="block">{g.rewardName}</strong><span className="text-sm text-warn">{g.expiresAt ? `Vale até ${formatDate(g.expiresAt, active.timezone)}` : 'Sem vencimento'}</span></span>
-                          {can('reward.redeem') && unit && <Redemption key={g.id} action="Resgatar" name={g.rewardName} terms={g.terms} requiresCode={g.requiresCode} request={{ path: '/tenant/redemptions/reserve', body: { grantId: g.id, unitId } }} onDone={done} />}
+                          {can('reward.redeem') && unit && customer.confirmed && <Redemption key={g.id} action="Resgatar" name={g.rewardName} terms={g.terms} requiresCode={g.requiresCode} request={{ path: '/tenant/redemptions/reserve', body: { grantId: g.id, unitId } }} onDone={done} />}
                         </li>
                       ))}
                     </ul>
@@ -128,7 +140,7 @@ export default function AttendancePage() {
                 )}
                 {customer.grants.some((g) => g.status === 'reserved') && <Notice>Há uma recompensa reservada em outro atendimento. Ela volta a ficar disponível em até 10 minutos.</Notice>}
                 {customer.balances.length > 0 && <div className="grid gap-4 xl:grid-cols-2">{customer.balances.map((b) => <BalanceCard key={b.id} balance={b} timezone={active.timezone} />)}</div>}
-                {can('reward.redeem') && unit && customer.status === 'active' && <Catalog customer={customer} unitId={unitId} onDone={done} />}
+                {can('reward.redeem') && unit && customer.status === 'active' && customer.confirmed && <Catalog customer={customer} unitId={unitId} onDone={done} />}
                 <div className="grid gap-4 xl:grid-cols-2">
                   {branding && customer.programs.map((p) => (
                     <StampCard key={p.id} establishment={active.tenantName} programName={p.name} rewardName={p.reward.name} logoUrl={branding.logoUrl} primaryColor={branding.primaryColor} secondaryColor={branding.secondaryColor} target={p.target} progress={p.progress}

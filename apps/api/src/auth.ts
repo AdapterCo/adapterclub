@@ -256,9 +256,20 @@ export class CustomerAuthController {
     @Inject(ENV) private readonly env: Env,
   ) {}
 
+  private requireCodes() {
+    if (this.env.OTP_PROVIDER === 'off') throw new ApiException(404, 'PHONE_CODE_OFF', 'O acesso por código está desligado. Abra o link do estabelecimento.');
+  }
+
+  @Public() @Doc('Como o cliente entra: com código por mensagem ou com confirmação na loja')
+  @Get('access')
+  access(): { phoneCode: boolean } {
+    return { phoneCode: this.env.OTP_PROVIDER !== 'off' };
+  }
+
   @Public() @Doc('Enviar código de acesso (resposta igual exista ou não o cadastro)', { body: otpRequest })
   @Post('otp/request') @HttpCode(202)
   async request(@Body(new Zod(otpRequest)) { phone }: Body<typeof otpRequest>, @Req() req: Request) {
+    this.requireCodes();
     await rateLimit(this.db, 'otp-ip', req.ip ?? '', 40, 3600);
     await rateLimit(this.db, 'otp-phone', phone, 5, 900);
     const code = String(randomInt(1_000_000)).padStart(6, '0');
@@ -275,6 +286,7 @@ export class CustomerAuthController {
   @Public() @Doc('Confirmar o código e abrir sessão', { body: otpVerify })
   @Post('otp/verify') @HttpCode(200)
   async verify(@Body(new Zod(otpVerify)) { phone, code }: Body<typeof otpVerify>, @Req() req: Request, @Res({ passthrough: true }) res: Response) {
+    this.requireCodes();
     await rateLimit(this.db, 'otp-verify-ip', req.ip ?? '', 100, 3600);
     const wrong = new ApiException(401, 'INVALID_CODE', 'Código incorreto ou expirado. Confira os números ou peça outro.');
     const now = new Date();

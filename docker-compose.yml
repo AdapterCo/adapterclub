@@ -12,7 +12,7 @@ x-app: &app
     ADMIN_URL: http://localhost:3000
     CARD_URL: http://localhost:3001
     SESSION_SECRET: dev-only-secret-change-me-dev-only-secret
-    OTP_PROVIDER: dev
+    OTP_PROVIDER: 'off'
     EMAIL_PROVIDER: dev
     WHATSAPP_PROVIDER: dev
     WHATSAPP_APP_SECRET: dev-only-app-secret-change-me

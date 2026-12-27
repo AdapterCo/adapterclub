@@ -9,9 +9,9 @@ import { ACTIVITY, compileFilter, filterContext } from './segments.ts';
 export type AudienceTarget = { segmentId: string | null; unitId: string | null; maxRecipients: number | null };
 const CONSENT = Prisma.sql`EXISTS (SELECT 1 FROM consents k WHERE k.tenant_id = c.tenant_id AND k.tenant_customer_id = c.id AND k.purpose = 'marketing' AND k.revoked_at IS NULL)`;
 
-/** Clientes ativos e com telefone que atendem ao segmento e à unidade. Nulo: segmento arquivado. */
+/** Clientes ativos e com telefone confirmado que atendem ao segmento e à unidade. Nulo: segmento arquivado. */
 async function audienceWhere(tx: Tx, target: AudienceTarget, timezone: string): Promise<Prisma.Sql | null> {
-  const parts = [Prisma.sql`c.anonymized_at IS NULL AND c.status = 'active' AND c.phone IS NOT NULL`];
+  const parts = [Prisma.sql`c.anonymized_at IS NULL AND c.status = 'active' AND c.phone IS NOT NULL AND c.confirmed_at IS NOT NULL`];
   if (target.segmentId) {
     const segment = await tx.segments.findUnique({ where: { id: target.segmentId } });
     if (segment?.status !== 'active') return null;

@@ -1,6 +1,6 @@
 import { DEFAULT_POINTS_RULES } from '@club/contracts';
 import { expect, type Page, test } from '@playwright/test';
-import { ADMIN, audit, join, login, mobile, send } from './helpers.ts';
+import { ADMIN, audit, confirmInStore, join, mobile, send } from './helpers.ts';
 
 const [REFERRER, INVITED] = ['11900000088', '11900000089'];
 
@@ -45,8 +45,7 @@ test('proprietário cria o programa de indicações', async () => {
 
 test('cliente compartilha o link e o convidado se cadastra, sem ganhar nada ainda', async () => {
   await referrer.goto(link);
-  await login(referrer, REFERRER);
-  await join(referrer, 'Quem Convida');
+  await join(referrer, 'Quem Convida', REFERRER);
   invite = await referrer.getByLabel('Seu link').inputValue();
   expect(invite.startsWith(`${link}?ref=`)).toBe(true);
   await expect(referrer.getByText('Ninguém se cadastrou pelo seu link ainda.')).toBeVisible();
@@ -55,8 +54,8 @@ test('cliente compartilha o link e o convidado se cadastra, sem ganhar nada aind
   await invited.goto(invite);
   await expect(invited.getByText('Você abriu um convite.')).toBeVisible();
   await audit(invited, 'cliente-convite');
-  await login(invited, INVITED);
-  await join(invited, 'Pessoa Convidada');
+  await join(invited, 'Pessoa Convidada', INVITED);
+  await confirmInStore(owner, invited);
   await expect(invited.getByText('0 pontos', { exact: true })).toBeVisible();
   await referrer.reload();
   await expect(referrer.getByText('1 pessoa se cadastrou pelo seu link, 0 com benefício liberado.')).toBeVisible();

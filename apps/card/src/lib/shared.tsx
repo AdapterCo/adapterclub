@@ -3,23 +3,23 @@ import { Button, Failure, Notice, TextField } from '@club/ui';
 import { api, ApiFailure, useAction } from '@club/ui/client';
 import { useEffect, useState } from 'react';
 
-/** null enquanto confere. Sessão ativa também é renovada. */
+/** `signedIn` nulo enquanto confere. `phoneCode`: entra com código por mensagem. Sem ele, a loja confirma o cliente. */
 export function useCustomerSession() {
-  const [state, setState] = useState<{ signedIn: boolean | null; error: ApiFailure | null }>({ signedIn: null, error: null });
+  const [state, setState] = useState<{ signedIn: boolean | null; phoneCode: boolean; error: ApiFailure | null }>({ signedIn: null, phoneCode: false, error: null });
   const [attempt, setAttempt] = useState(0);
   useEffect(() => {
     let live = true;
-    api('GET', '/auth/customer/me').then(
-      () => { if (live) setState({ signedIn: true, error: null }); },
-      (e: unknown) => {
-        if (!live) return;
-        const failure = e instanceof ApiFailure ? e : null;
-        setState(failure && failure.status !== 401 ? { signedIn: null, error: failure } : { signedIn: false, error: null });
-      },
+    const signedIn = api('GET', '/auth/customer/me').then(() => true, (e: unknown) => {
+      if (e instanceof ApiFailure && e.status !== 401) throw e;
+      return false;
+    });
+    Promise.all([signedIn, api<{ phoneCode: boolean }>('GET', '/auth/customer/access')]).then(
+      ([known, { phoneCode }]) => { if (live) setState({ signedIn: known, phoneCode, error: null }); },
+      (e: unknown) => { if (live) setState({ signedIn: null, phoneCode: false, error: e instanceof ApiFailure ? e : null }); },
     );
     return () => { live = false; };
   }, [attempt]);
-  return { ...state, retry: () => setAttempt((n) => n + 1), setSignedIn: (signedIn: boolean) => setState({ signedIn, error: null }) };
+  return { ...state, retry: () => setAttempt((n) => n + 1), setSignedIn: (signedIn: boolean) => setState((s) => ({ ...s, signedIn, error: null })) };
 }
 
 export function PhoneLogin({ onSignedIn }: { onSignedIn: () => void }) {

@@ -31,7 +31,7 @@ const finished = (child: ChildProcess) => new Promise<void>((resolve, reject) =>
 const db = await startLocalDatabase({ dir: path.join(run, 'pg'), port: PORTS.db, persistent: false });
 const env = {
   APP_ENV: 'test', LOG_LEVEL: 'error', DATABASE_URL: db.appUrl, API_URL: url(PORTS.site), ADMIN_URL: url(PORTS.site), CARD_URL: url(PORTS.site),
-  SESSION_SECRET: randomUUID() + randomUUID(), OTP_PROVIDER: 'dev', EMAIL_PROVIDER: 'dev', WHATSAPP_PROVIDER: 'dev', APPLE_WALLET_PROVIDER: 'dev', GOOGLE_WALLET_PROVIDER: 'dev', BILLING_PROVIDER: 'sandbox', BILLING_WEBHOOK_SECRET: 'test-billing-secret-'.repeat(2), WHATSAPP_APP_SECRET: 'test-app-secret-123', WHATSAPP_VERIFY_TOKEN: 'test-verify-token-123', STORAGE_DIR: path.join(run, 'files'),
+  SESSION_SECRET: randomUUID() + randomUUID(), OTP_PROVIDER: 'off', EMAIL_PROVIDER: 'dev', WHATSAPP_PROVIDER: 'dev', APPLE_WALLET_PROVIDER: 'dev', GOOGLE_WALLET_PROVIDER: 'dev', BILLING_PROVIDER: 'sandbox', BILLING_WEBHOOK_SECRET: 'test-billing-secret-'.repeat(2), WHATSAPP_APP_SECRET: 'test-app-secret-123', WHATSAPP_VERIFY_TOKEN: 'test-verify-token-123', STORAGE_DIR: path.join(run, 'files'),
 };
 const { app } = await createApp(loadEnv(env));
 await app.listen(PORTS.api);

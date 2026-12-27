@@ -27,7 +27,7 @@ function Results({ filter }: { filter: string }) {
             {items.map((c) => (
               <tr key={c.id} className="border-b border-line">
                 <td className="py-3"><Link href={`/clientes/${c.id}`}>{c.name}</Link> {c.status !== 'active' && <Badge>Inativo</Badge>} {c.tags.map((t) => <Badge key={t.id}>{t.name}</Badge>)}</td>
-                <td>{c.phone}</td><td>{formatDate(c.joinedAt, active.timezone)}</td>
+                <td>{c.phone}{!c.confirmed && <span className="block text-sm text-muted">Não confirmado</span>}</td><td>{formatDate(c.joinedAt, active.timezone)}</td>
                 <td>{c.lastActivityAt ? formatDate(c.lastActivityAt, active.timezone) : 'Nenhuma'}</td>
               </tr>
             ))}

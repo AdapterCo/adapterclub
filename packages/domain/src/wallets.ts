@@ -346,7 +346,7 @@ export async function issuePass(tx: Tx, wallets: Wallets, tenantId: string, cust
 }
 
 /** O código deixa de identificar na hora. O aparelho recebe a versão sem validade em seguida. */
-export async function revokePasses(tx: Tx, tenantId: string, where: { tenant_customer_id: string; provider?: WalletProvider }, reason: 'customer' | 'customer_removed', actor: Actor) {
+export async function revokePasses(tx: Tx, tenantId: string, where: { tenant_customer_id: string; provider?: WalletProvider }, reason: 'customer' | 'customer_removed' | 'device_changed', actor: Actor) {
   const revoked = await tx.wallet_passes.updateManyAndReturn({ where: { ...where, status: 'active' }, data: { status: 'inactive', revoked_reason: reason, due_at: new Date() } });
   for (const p of revoked) await audit(tx, actor, { tenantId, action: 'wallet.revoked', resource: 'wallet_passes', resourceId: p.id, data: { provider: p.provider, reason } });
   return revoked.length;
@@ -423,7 +423,9 @@ export async function publishPass(db: Db, wallets: Wallets, ref: { id: string; t
 /** Rotina do worker: cartões com mudança, com nova tentativa marcada ou na conferência de hora em hora. */
 export async function syncWallets(db: Db, wallets: Wallets, limit = 200) {
   const providers = enabledWallets(wallets);
-  const due = providers.length ? await db.system((tx) => tx.wallet_passes.findMany({ where: { due_at: { lte: new Date() }, provider: { in: providers } }, orderBy: { due_at: 'asc' }, take: limit, select: { id: true, tenant_id: true } })) : [];
+  // Relógio do banco, o mesmo do gatilho e da reserva: alguns milissegundos de diferença já pulariam um cartão.
+  const due = providers.length ? await db.system((tx) => tx.$queryRaw<{ id: string; tenant_id: string }[]>`
+    SELECT id, tenant_id FROM wallet_passes WHERE due_at <= now() AND provider = ANY(${providers}) ORDER BY due_at LIMIT ${limit}`) : [];
   const totals: Record<Published, number> = { synced: 0, unchanged: 0, failed: 0, busy: 0 };
   for (let i = 0; i < due.length; i += 5) {
     for (const result of await Promise.all(due.slice(i, i + 5).map((p) => publishPass(db, wallets, p)))) totals[result]++;

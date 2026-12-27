@@ -119,6 +119,8 @@ async function prepare(tx: Tx, tenantId: string, id: string, channel: Channel, n
 
   if (customer.anonymized_at) return stop('customer_removed');
   if (customer.status !== 'active' || !customer.phone) return stop('customer_inactive');
+  // O número pode ser de outra pessoa até a loja confirmar.
+  if (!customer.confirmed_at) return stop('customer_unconfirmed');
   if (m.expires_at && m.expires_at <= now) return stop('expired');
   if (m.recipient?.campaign.status === 'cancelled') return stop('campaign_cancelled');
   if (m.recipient && m.recipient.campaign.status !== 'running') return wait(now);

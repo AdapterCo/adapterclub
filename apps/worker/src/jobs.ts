@@ -151,6 +151,7 @@ export async function cleanup(db: Db) {
       rateLimits: await tx.rate_limits.deleteMany({ where: { expires_at: { lte: now } } }),
       otp: await tx.otp_challenges.deleteMany({ where: { expires_at: { lte: daysAgo(1) } } }),
       codes: await tx.identification_codes.deleteMany({ where: { expires_at: { lte: daysAgo(1) } } }),
+      deviceRequests: await tx.device_requests.deleteMany({ where: { expires_at: { lte: daysAgo(1) } } }),
       sessions: await tx.auth_sessions.deleteMany({ where: { expires_at: { lte: daysAgo(30) } } }),
       staffTokens: await tx.staff_tokens.deleteMany({ where: { expires_at: { lte: daysAgo(30) } } }),
       // Arquivo exportado tem dados pessoais: some ao vencer. O registro do pedido fica.

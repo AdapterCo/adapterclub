@@ -96,10 +96,9 @@ test('compra de R$ 100,00 gera 100 pontos e R$ 5,00 no cartão do cliente', asyn
   await customer.goto(link);
   await expect(customer.getByText('Ganhe 1 ponto a cada R$ 1,00 em compras.')).toBeVisible();
   await audit(customer, 'cliente-entrada-pontos');
-  await send(customer, CARD, 'POST', '/auth/customer/otp/request', { phone: PHONE });
-  const { code } = await send<{ code: string }>(customer, CARD, 'GET', `/dev/messages?to=${encodeURIComponent(`+55${PHONE}`)}`);
-  await send(customer, CARD, 'POST', '/auth/customer/otp/verify', { phone: PHONE, code });
-  const { cardId } = await send<{ cardId: string }>(customer, CARD, 'POST', `/public/establishments/${link.split('/c/')[1]}/join`, { name: 'Bia Fictícia', acceptTerms: true });
+  const { cardId } = await send<{ cardId: string }>(customer, CARD, 'POST', `/public/establishments/${link.split('/c/')[1]}/join`, { name: 'Bia Fictícia', phone: PHONE, acceptTerms: true });
+  const { code } = await send<{ code: string }>(customer, CARD, 'GET', `/me/cards/${cardId}/identification`);
+  await send(owner, ADMIN, 'POST', `/tenant/customers/${cardId}/confirm`, { customerCode: code });
 
   await find();
   await owner.getByRole('button', { name: 'Registrar compra' }).click();

@@ -6,7 +6,7 @@ Deploy, DNS, certificados e qualquer mudança no VPS dependem de autorização d
 
 ## O que impede produção hoje
 
-A API recusa iniciar com `APP_ENV=production` enquanto `OTP_PROVIDER` e `EMAIL_PROVIDER` forem o simulador, e ainda não há provedor real. Veja [integrações](../integrations/README.md). O simulador de WhatsApp também é recusado; use `WHATSAPP_PROVIDER=off` até homologar. O mesmo vale para `APPLE_WALLET_PROVIDER`, `GOOGLE_WALLET_PROVIDER` e `BILLING_PROVIDER`.
+A API recusa iniciar com `APP_ENV=production` enquanto `OTP_PROVIDER` ou `EMAIL_PROVIDER` for o simulador. O e-mail ainda não tem provedor real; para o cliente, use `OTP_PROVIDER=off`, em que a [loja confirma](../adr/0010-confirmacao-na-loja.md). Veja [integrações](../integrations/README.md). O simulador de WhatsApp também é recusado; use `WHATSAPP_PROVIDER=off` até homologar. O mesmo vale para `APPLE_WALLET_PROVIDER`, `GOOGLE_WALLET_PROVIDER` e `BILLING_PROVIDER`.
 
 `CREDENTIALS_KEY` agora é obrigatória em staging e produção: ela cifra os segredos de webhook. Trocá-la obriga a gerar novos segredos.
 
@@ -145,4 +145,5 @@ As métricas ficam no endereço público, protegidas só pelo token. Sem `METRIC
 - **Webhook com falha:** o painel mostra a resposta do destino. Após 8 tentativas, use Enviar de novo.
 - **Empresa virou só consulta:** confira em `/plataforma` se a causa é a assinatura ou a administração. Reativar não substitui a regularização da assinatura.
 - **Worker parado por mais de 3 dias:** automações mais antigas que isso não são recuperadas.
-- **Cliente não recebe código:** confira o provedor de OTP e o limite de 5 pedidos por telefone a cada 15 minutos.
+- **Cliente trocou de celular ou perdeu o cartão:** ele abre o link da loja, digita o mesmo número e mostra o código. O atendente lê em Atendimento e libera, depois de conferir quem é.
+- **Cliente não consegue usar o benefício:** falta a confirmação da loja. Leia o código do cartão em Atendimento e toque em Confirmar cliente.

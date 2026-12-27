@@ -250,6 +250,8 @@ export const adjustmentCreate = z.object({
   quantity: z.number().int().min(-100_000_000).max(100_000_000).refine((n) => n !== 0, 'Informe uma quantidade diferente de zero'),
   reason: text(300, 3),
 });
+/** Confirma que o celular é da pessoa. Exige o código que está na tela dela. `phone` corrige um número digitado errado. */
+export const customerConfirm = z.object({ customerCode: z.string().trim().min(1, 'Leia o código do cartão').max(40), phone: phone.optional() });
 export const redemptionReserve = z.object({ grantId: uuid, unitId: uuid });
 export const redemptionConfirm = z.object({ customerCode: z.string().trim().max(40).optional() });
 export const customerUpdate = z.object({
@@ -276,8 +278,16 @@ export const customerQuery = pageQuery.extend({
 // ---------- Cliente ----------
 const referralCode = z.string().trim().toUpperCase().regex(/^[A-Z0-9]{8}$/);
 export const captureSession = z.object({ sessionId: uuid, referralCode: referralCode.optional() });
+/** Pedido para abrir em outro aparelho um cartão que já existe. O código tem tamanho próprio e não serve para atendimento. */
+export const DEVICE_CODE_LENGTH = 10;
+export const deviceRequest = z.object({ code: z.string().trim().min(1).max(40), phone });
+export type DeviceRequest = { code: string; expiresAt: string; svg: string };
+/** `cardId` nulo: o celular já tem cartão neste clube, e a loja precisa liberar o novo aparelho. */
+export type JoinResult = { cardId: string | null; created: boolean; referred: boolean };
 export const joinTenant = z.object({
   name: text(120, 2),
+  /** Dispensado quando o celular já foi confirmado por código. */
+  phone: phone.optional(),
   email: email.optional(),
   birthDate: birthDate.optional(),
   acceptTerms: z.literal(true, 'Aceite os termos do programa para participar'),
@@ -331,10 +341,13 @@ export type CardProgram = StampProgram & { status: string; progress: number; cyc
 export type CardSummary = {
   id: string; establishment: { code: string; name: string; branding: Branding }; programs: CardProgram[]; balances: ValueBalance[]; availableRewards: number;
 };
-export type CardDetail = Omit<CardSummary, 'availableRewards'> & { name: string; grants: Grant[]; catalog: CatalogReward[]; coupons: CustomerCoupon[] };
+export type CardDetail = Omit<CardSummary, 'availableRewards'> & { name: string; confirmed: boolean; grants: Grant[]; catalog: CatalogReward[]; coupons: CustomerCoupon[] };
 export type HistoryItem = { id: string; at: string; kind: string; quantity: number | null; measure: 'stamps' | 'points' | 'money' | null; label: string; unit: string | null };
-export type CustomerListItem = { id: string; name: string; phone: string; status: string; joinedAt: string; lastActivityAt: string | null; tags: TagRef[] };
+export type CustomerListItem = { id: string; name: string; phone: string; status: string; confirmed: boolean; joinedAt: string; lastActivityAt: string | null; tags: TagRef[] };
 export type AttendanceCustomer = {
+  confirmed: boolean;
+  /** O código lido é de um aparelho que pede acesso a este cartão, e não do cartão. */
+  deviceRequestId?: string;
   id: string; name: string; phone: string; status: string; programs: CardProgram[]; grants: Grant[];
   balances: ValueBalance[]; catalog: CatalogReward[]; coupons: CustomerCoupon[];
 };

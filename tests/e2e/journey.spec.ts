@@ -1,7 +1,7 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, type Page, test } from '@playwright/test';
 import { PORTS } from '../../playwright.config.ts';
-import { mobile } from './helpers.ts';
+import { join, mobile } from './helpers.ts';
 
 const ADMIN = `http://localhost:${PORTS.site}`;
 const CARD = `http://localhost:${PORTS.site}`;
@@ -23,15 +23,6 @@ async function audit(page: Page, name: string) {
   await page.screenshot({ path: `test-results/telas/${name}.png`, fullPage: true });
 }
 const lastMessage = async (to: string) => (await (await fetch(`${API}/dev/messages?to=${encodeURIComponent(to)}`)).json()) as { code: string; link: string };
-
-async function customerLogin(page: Page, phone: string) {
-  await page.getByLabel('Seu celular com DDD').fill(phone);
-  await page.getByRole('button', { name: 'Receber código' }).click();
-  await page.getByLabel('Código recebido').fill('000000');
-  await expect(page.getByText('Enviado para')).toBeVisible();
-  await page.getByLabel('Código recebido').fill((await lastMessage(`+55${phone}`)).code);
-  await page.getByRole('button', { name: 'Confirmar código' }).click();
-}
 
 test.beforeAll(async ({ browser }) => {
   owner = await (await browser.newContext({ locale: 'pt-BR' })).newPage();
@@ -101,8 +92,8 @@ test('cliente entra pelo link sem ganhar nada por abrir a página', async () => 
   await expect(customer.getByRole('heading', { name: 'Seu décimo corte é por nossa conta' })).toBeVisible();
   await expect(customer.getByLabel('Seu celular com DDD')).toBeVisible();
   await audit(customer, 'cliente-entrada');
-  await customerLogin(customer, PHONE);
   await customer.getByLabel('Seu nome').fill('Ana Fictícia');
+  await customer.getByLabel('Seu celular com DDD').fill(PHONE);
   await customer.getByRole('button', { name: 'Entrar no clube' }).click();
   await expect(customer.getByText('Aceite os termos do programa para participar')).toBeVisible();
   await expect(customer.getByLabel(/Quero receber promoções/)).not.toBeChecked();
@@ -110,6 +101,8 @@ test('cliente entra pelo link sem ganhar nada por abrir a página', async () => 
   await audit(customer, 'cliente-cadastro');
   await customer.getByRole('button', { name: 'Entrar no clube' }).click();
   await expect(customer.getByRole('img', { name: '0 de 5 carimbos' })).toBeVisible();
+
+  await expect(customer.getByText('ela confirma seu cadastro na hora')).toBeVisible();
 
   // Reabrir o link (QR, NFC ou URL) leva ao mesmo cartão, sem carimbo. A câmera do celular abre uma aba nova.
   const again = await customer.context().newPage();
@@ -130,6 +123,10 @@ test('atendente identifica pelo código e cinco visitas geram a recompensa', asy
   await owner.getByLabel('Código do cartão ou telefone').fill(code);
   await owner.getByRole('button', { name: 'Buscar cliente' }).click();
   await expect(owner.getByRole('heading', { name: 'Ana Fictícia' })).toBeVisible();
+  await expect(owner.getByRole('heading', { name: 'Primeira vez deste cliente' })).toBeVisible();
+  await audit(owner, 'painel-confirmar-cliente');
+  await owner.getByRole('button', { name: 'Confirmar cliente' }).click();
+  await expect(owner.getByText('Cliente confirmado.')).toBeVisible();
   for (let visit = 1; visit <= 5; visit++) {
     if (visit > 1) {
       await owner.getByLabel('Código do cartão ou telefone').fill(PHONE);
@@ -217,6 +214,37 @@ test('clientes, unidades e configurações carregam dados reais', async () => {
   await audit(owner, 'painel-unidades');
   await owner.goto(`${ADMIN}/configuracoes`);
   await audit(owner, 'painel-configuracoes');
+});
+
+test('em outro celular, o cartão só abre depois que a loja libera', async ({ browser }) => {
+  const next = await mobile(browser);
+  await next.goto(link);
+  await join(next, 'Ana Fictícia', PHONE, 'taken');
+  await expect(next.getByRole('heading', { name: 'Este número já tem cartão' })).toBeVisible();
+  await next.getByRole('button', { name: 'Estou na loja, mostrar código' }).click();
+  const code = await next.getByTestId('device-code').innerText();
+  await audit(next, 'cliente-liberar-celular');
+
+  await owner.goto(`${ADMIN}/atendimento`);
+  await owner.getByLabel('Código do cartão ou telefone').fill(code);
+  await owner.getByRole('button', { name: 'Buscar cliente' }).click();
+  await expect(owner.getByRole('heading', { name: 'Liberar o cartão neste celular?' })).toBeVisible();
+  await expect(owner.getByRole('button', { name: /Confirmar visita/ })).toHaveCount(0);
+  await audit(owner, 'painel-liberar-celular');
+  await owner.getByRole('button', { name: 'Liberar cartão' }).click();
+  await expect(owner.getByText('Cartão liberado no novo celular.')).toBeVisible();
+
+  // A tela do cliente confere sozinha.
+  await expect(next.getByRole('heading', { name: 'Olá, Ana' })).toBeVisible();
+  await customer.goto(`${CARD}/cartoes`);
+  await expect(customer.getByText('Você ainda não participa de nenhum clube.')).toBeVisible();
+  await customer.getByRole('button', { name: 'Sair deste celular' }).click();
+  await audit(customer, 'cliente-sair');
+  await customer.getByRole('dialog').getByRole('button', { name: 'Sair', exact: true }).click();
+  await expect(customer.getByText('Não há cartões neste celular.')).toBeVisible();
+  await customer.context().close();
+  customer = next;
+  await owner.goto(`${ADMIN}/configuracoes`);
 });
 
 test('pausar bloqueia novas entradas e preserva o cartão de quem já participa', async ({ browser }) => {

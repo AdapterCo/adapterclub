@@ -108,7 +108,7 @@ export default function CustomerPage({ params }: { params: Promise<{ id: string 
           <div className="grid gap-6 *:min-w-0">
         <Panel title="Dados">
           <dl className="grid grid-cols-[auto_1fr] gap-x-6 gap-y-2">
-            <dt className="text-muted">Telefone</dt><dd>{c.phone}</dd>
+            <dt className="text-muted">Telefone</dt><dd>{c.phone}{!c.confirmed && !c.anonymized && ' (ainda não confirmado na loja)'}</dd>
             {manage && <><dt className="text-muted">E-mail</dt><dd>{c.email ?? 'Não informado'}</dd><dt className="text-muted">Nascimento</dt><dd>{c.birthDate ? c.birthDate.split('-').reverse().join('/') : 'Não informado'}</dd></>}
             <dt className="text-muted">Entrou em</dt><dd>{formatDate(c.joinedAt, active.timezone)}</dd>
             <dt className="text-muted">Última atividade</dt><dd>{c.lastActivityAt ? formatDateTime(c.lastActivityAt, active.timezone) : 'Nenhuma'}</dd>

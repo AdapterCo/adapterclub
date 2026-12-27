@@ -1,17 +1,18 @@
 /** Página pública do estabelecimento e área do cliente. */
-import { Body, Controller, Get, HttpCode, Inject, Param, Patch, Post, Query, Req } from '@nestjs/common';
+import { Body, Controller, Get, HttpCode, Inject, Param, Patch, Post, Query, Req, Res } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
 import {
   captureSession, type CardDetail, type CardSummary, type Establishment, joinTenant, pageQuery, preferencesQuery, preferencesUpdate,
-  type CardReferral, type OwnMessage, type OwnPrivacyRequest, privacyRequest, type PublicReferral, summarizeReferral, summarizeStampRules, summarizeValueRules, type ValueType,
+  type JoinResult, type CardReferral, type OwnMessage, type OwnPrivacyRequest, privacyRequest, type PublicReferral, summarizeReferral, summarizeStampRules, summarizeValueRules, type ValueType,
 } from '@club/contracts';
 import { Db, type tenant_customers, type tenants, type Tx } from '@club/db';
-import type { Request } from 'express';
+import type { Request, Response } from 'express';
 import QRCode from 'qrcode';
 import type { z } from 'zod';
-import { Ctx, Customer, type CustomerCtx, Public } from './access.ts';
+import { type ClubRequest, Ctx, Customer, type CustomerCtx, Public, Sessions } from './access.ts';
 import { codeHash, customerHistory } from './attendance.ts';
-import { audit, conflict, Doc, emit, ENV, type Env, hmac, Id, notFound, rateLimit, shortCode, Zod } from './core.ts';
+import { transferCard } from './devices.ts';
+import { type Actor, ApiException, audit, conflict, Doc, emit, ENV, type Env, hmac, Id, invalid, notFound, rateLimit, shortCode, Zod } from './core.ts';
 import {
   associateReferral, captureReferral, cardPrograms, currentReferralRule, customerBalances, customerGrants, liveVersions, lockCustomer, referralLabelsOf, referralRulesOf, revokeMarketing, rewardOf, roomFor, rulesOf, suppressPending, valueRulesOf,
 } from '@club/domain';
@@ -38,7 +39,7 @@ async function referralTerms(tx: Tx): Promise<PublicReferral | null> {
 @ApiTags('Público')
 @Controller('public/establishments/:code')
 export class PublicController {
-  constructor(@Inject(Db) private readonly db: Db, @Inject(ENV) private readonly env: Env) {}
+  constructor(@Inject(Db) private readonly db: Db, @Inject(ENV) private readonly env: Env, @Inject(Sessions) private readonly sessions: Sessions) {}
 
   @Public() @Doc('Marca e programas publicados, sem dados pessoais')
   @Get()
@@ -73,22 +74,40 @@ export class PublicController {
     });
   }
 
-  @Customer() @Doc('Entrar no clube. Repetir devolve o mesmo cartão.', { body: joinTenant })
+  /**
+   * Sem código por mensagem, o aparelho vira a identidade: o cartão novo abre na hora e a loja confirma o celular depois.
+   * Celular que já tem cartão neste clube não abre nada aqui: a loja libera o novo aparelho.
+   */
+  @Public() @Doc('Entrar no clube. Repetir no mesmo aparelho devolve o mesmo cartão.', { body: joinTenant })
   @Post('join') @HttpCode(200)
-  async join(@Param('code') code: string, @Ctx() ctx: CustomerCtx, @Body(new Zod(joinTenant)) body: z.output<typeof joinTenant>) {
+  async join(@Param('code') code: string, @Req() req: ClubRequest, @Res({ passthrough: true }) res: Response, @Body(new Zod(joinTenant)) body: z.output<typeof joinTenant>): Promise<JoinResult> {
+    const codes = this.env.OTP_PROVIDER !== 'off';
+    const session = await this.sessions.find(req, 'customer');
+    if (codes && !session) throw new ApiException(401, 'UNAUTHENTICATED', 'Entre para continuar.');
+    if (!codes) await rateLimit(this.db, 'join-ip', req.ip ?? '', 60, 3600);
     const tenant = await findOpenTenant(this.db, code);
-    const contact = await this.db.client.customer_contacts.findFirstOrThrow({ where: { customer_id: ctx.customerId, channel: 'phone' } });
-    return this.db.tenant(tenant.id, async (tx) => {
+    const contact = session && (await this.db.client.customer_contacts.findFirst({ where: { customer_id: session.customer_id!, channel: 'phone' } }));
+    const phone = codes ? contact?.value : (body.phone ?? contact?.value);
+    if (!phone) throw invalid('phone', 'Informe o celular com DDD');
+    // Contato só existe para quem já digitou o código recebido naquele número.
+    const proven = contact?.value === phone;
+    const customerId = session?.customer_id ?? (await this.db.client.customers.create({ data: {} })).id;
+    const actor: Actor = { type: 'customer', id: customerId, requestId: req.requestId };
+    const result = await this.db.tenant(tenant.id, async (tx): Promise<JoinResult> => {
       const [created] = await tx.tenant_customers.createManyAndReturn({
         data: {
-          tenant_id: tenant.id, customer_id: ctx.customerId, name: body.name, phone: contact.value,
+          tenant_id: tenant.id, customer_id: customerId, name: body.name, phone, confirmed_at: proven ? new Date() : null,
           email: body.email ?? null, birth_date: body.birthDate ? new Date(body.birthDate) : null,
         },
         skipDuplicates: true,
       });
       if (!created) {
-        const existing = await tx.tenant_customers.findUniqueOrThrow({ where: { tenant_id_customer_id: { tenant_id: tenant.id, customer_id: ctx.customerId } } });
-        return { cardId: existing.id, created: false, referred: false };
+        const own = await tx.tenant_customers.findUnique({ where: { tenant_id_customer_id: { tenant_id: tenant.id, customer_id: customerId } } });
+        if (own) return { cardId: own.id, created: false, referred: false };
+        if (!proven) return { cardId: null, created: false, referred: false };
+        const { id } = await tx.tenant_customers.findUniqueOrThrow({ where: { tenant_id_phone: { tenant_id: tenant.id, phone } } });
+        await transferCard(tx, id, customerId, null, actor);
+        return { cardId: id, created: false, referred: false };
       }
       // O próprio cadastro já está na conta: negativo quer dizer que passou do limite, e a transação se desfaz.
       if ((await roomFor(tx, tenant.id, 'customers')) < 0) throw conflict('CLUB_FULL', 'Este clube não está recebendo novos cadastros no momento. Fale com o estabelecimento.');
@@ -101,11 +120,13 @@ export class PublicController {
         await tx.capture_sessions.updateMany({ where: { session_id: body.captureSessionId, converted_at: null }, data: { converted_at: new Date() } });
       }
       await emit(tx, tenant.id, 'customer.joined', { customerId: created.id });
-      await audit(tx, ctx.actor, { tenantId: tenant.id, action: 'customer.joined', resource: 'tenant_customers', resourceId: created.id });
+      await audit(tx, actor, { tenantId: tenant.id, action: 'customer.joined', resource: 'tenant_customers', resourceId: created.id, data: { confirmed: proven } });
       const referred = body.referral
-        ? await associateReferral(tx, created, { code: body.referral.code, sessionId: body.referral.sessionId, phoneGuard: phoneGuard(this.env, tenant.id, contact.value) }, ctx.actor) : false;
+        ? await associateReferral(tx, created, { code: body.referral.code, sessionId: body.referral.sessionId, phoneGuard: phoneGuard(this.env, tenant.id, phone) }, actor) : false;
       return { cardId: created.id, created: true, referred };
     });
+    if (!session) await this.sessions.create(res, 'customer', customerId);
+    return result;
   }
 }
 
@@ -151,7 +172,7 @@ export class MeController {
   @Customer() @Doc('Progresso e recompensas de um cartão')
   @Get('cards/:id')
   get(@Ctx() ctx: CustomerCtx, @Param('id', Id) id: string): Promise<CardDetail> {
-    return this.card(ctx, id, async (tx, link) => ({ ...(await this.summary(tx, link)), name: link.name, grants: await customerGrants(tx, id),
+    return this.card(ctx, id, async (tx, link) => ({ ...(await this.summary(tx, link)), name: link.name, confirmed: link.confirmed_at !== null, grants: await customerGrants(tx, id),
       catalog: await customerCatalog(tx, this.env, id, link.tenant.timezone), coupons: await customerCoupons(tx, id, link.tenant.timezone),
     }));
   }

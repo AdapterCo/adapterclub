@@ -108,6 +108,7 @@ export class PurchasesService {
   async createIn(tx: Tx, ctx: TenantCtx, body: z.output<typeof purchaseCreate>, origin?: Origin): Promise<PurchaseView> {
     await this.attendance.activeUnit(tx, ctx, body.unitId);
     const customer = await this.attendance.activeCustomer(tx, body.customerId);
+    if (body.couponCode || body.cashback) this.attendance.requireConfirmed(customer);
     await releaseStale(tx, customer.id);
 
     const total = (eligible: boolean) => body.items!.filter((i) => i.eligible || !eligible).reduce((n, i) => n + i.quantity * i.unitCents, 0);

@@ -74,9 +74,9 @@ async function lockReferral(tx: Tx, id: string): Promise<FullReferral> {
   await tx.$queryRaw`SELECT id FROM referrals WHERE id = ${id}::uuid FOR UPDATE`;
   return tx.referrals.findUniqueOrThrow({ where: { id }, include: { rule: true } });
 }
-/** Indicação do cliente que ainda espera a primeira visita ou compra. */
+/** Indicação do cliente que ainda espera a primeira visita ou compra. Espera também a loja confirmar o cliente: números inventados não rendem prêmio. */
 export async function openReferral(tx: Tx, referredId: string) {
-  const found = await tx.referrals.findFirst({ where: { referred_id: referredId, status: 'associated' } });
+  const found = await tx.referrals.findFirst({ where: { referred_id: referredId, status: 'associated', referred: { confirmed_at: { not: null } } } });
   return found && lockReferral(tx, found.id);
 }
 /** Indicação que esta compra qualificou ou deixou pendente. */

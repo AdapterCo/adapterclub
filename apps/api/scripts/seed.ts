@@ -107,11 +107,18 @@ try {
       for (const [i, [name, stamps]] of PEOPLE.entries()) {
         const customer = client(env.CARD_URL);
         const phone = `+55119${shop.phone}000${i + 1}`;
-        await customer('POST', '/auth/customer/otp/request', { phone });
-        const otp = messages.last(phone);
-        if (otp?.purpose !== 'otp') throw new Error('Código não gerado');
-        await customer('POST', '/auth/customer/otp/verify', { phone, code: otp.code });
-        const { cardId } = await customer<{ cardId: string }>('POST', `/public/establishments/${code}/join`, { name, acceptTerms: true, marketingOptIn: i % 2 === 0, ...(referral && { referral: { code: referral } }) });
+        if (env.OTP_PROVIDER !== 'off') {
+          await customer('POST', '/auth/customer/otp/request', { phone });
+          const otp = messages.last(phone);
+          if (otp?.purpose !== 'otp') throw new Error('Código não gerado');
+          await customer('POST', '/auth/customer/otp/verify', { phone, code: otp.code });
+        }
+        const { cardId } = await customer<{ cardId: string }>('POST', `/public/establishments/${code}/join`, { name, phone, acceptTerms: true, marketingOptIn: i % 2 === 0, ...(referral && { referral: { code: referral } }) });
+        // Um dos clientes fica sem confirmação, para experimentar essa etapa no atendimento.
+        if (i !== 1) {
+          const { code: shown } = await customer<{ code: string }>('GET', `/me/cards/${cardId}/identification`);
+          await owner('POST', `/tenant/customers/${cardId}/confirm`, { customerCode: shown });
+        }
         if (i === 0) {
           referral = new URL((await customer<{ url: string }>('GET', `/me/cards/${cardId}/referral`)).url).searchParams.get('ref')!;
           await owner('POST', `/tenant/customers/${cardId}/tags`, { tagId: tag.id, assigned: true });

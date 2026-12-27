@@ -70,11 +70,16 @@ export function requireFeature(ctx: Pick<TenantCtx, 'features'>, feature: Featur
 
 const DAY = 86_400_000;
 const LIFETIME = { staff: { idle: 12 * 3_600_000, absolute: 30 * DAY }, customer: { idle: 30 * DAY, absolute: 180 * DAY } };
+/** Sem código por mensagem, perder a sessão obriga a voltar à loja: ela dura mais e se renova com o uso. */
+const DEVICE = { idle: 365 * DAY, absolute: 5 * 365 * DAY };
 
 @Injectable()
 export class Sessions {
   constructor(@Inject(Db) private readonly db: Db, @Inject(ENV) private readonly env: Env) {}
 
+  private lifetime(kind: Kind) {
+    return kind === 'customer' && this.env.OTP_PROVIDER === 'off' ? DEVICE : LIFETIME[kind];
+  }
   private get secure() {
     return this.env.API_URL.startsWith('https://');
   }
@@ -89,12 +94,13 @@ export class Sessions {
   async create(res: Response, kind: Kind, subjectId: string, activeTenantId?: string) {
     const token = newToken();
     const now = Date.now();
-    const expires = new Date(now + LIFETIME[kind].idle);
+    const { idle, absolute } = this.lifetime(kind);
+    const expires = new Date(now + idle);
     await this.db.client.auth_sessions.create({
       data: {
         ...(kind === 'staff' ? { staff_id: subjectId } : { customer_id: subjectId }),
         active_tenant_id: activeTenantId ?? null, token_hash: sha256(token),
-        expires_at: expires, absolute_expires_at: new Date(now + LIFETIME[kind].absolute),
+        expires_at: expires, absolute_expires_at: new Date(now + absolute),
       },
     });
     this.setCookie(res, kind, token, expires);
@@ -111,6 +117,14 @@ export class Sessions {
       },
       include: { staff: true },
     });
+  }
+
+  /** Renova a validade da sessão do cliente em uso, no máximo uma vez por dia. O token continua o mesmo: há requisições em paralelo. */
+  async extend(req: Request, res: Response, session: { id: string; expires_at: Date; absolute_expires_at: Date }) {
+    const expires = new Date(Math.min(Date.now() + this.lifetime('customer').idle, session.absolute_expires_at.getTime()));
+    if (expires.getTime() - session.expires_at.getTime() < DAY) return;
+    await this.db.client.auth_sessions.updateMany({ where: { id: session.id, revoked_at: null }, data: { expires_at: expires } });
+    this.setCookie(res, 'customer', (req.cookies as Record<string, string>)[this.cookieName('customer')]!, expires);
   }
 
   /** Rotaciona o token. Reuso do token antigo indica cópia: a sessão inteira é revogada. */
@@ -131,7 +145,7 @@ export class Sessions {
       throw expired;
     }
     const next = newToken();
-    const expires = new Date(Math.min(now.getTime() + LIFETIME[kind].idle, session.absolute_expires_at.getTime()));
+    const expires = new Date(Math.min(now.getTime() + this.lifetime(kind).idle, session.absolute_expires_at.getTime()));
     const changed = await this.db.client.auth_sessions.updateMany({
       where: { id: session.id, token_hash: hash },
       data: { token_hash: sha256(next), previous_token_hash: hash, rotated_at: now, expires_at: expires },
@@ -188,6 +202,7 @@ export class AccessGuard implements CanActivate {
     if (!session) throw new ApiException(401, 'UNAUTHENTICATED', 'Entre para continuar.');
 
     if (rule.kind === 'customer') {
+      await this.sessions.extend(req, context.switchToHttp().getResponse<Response>(), session);
       const actor: Actor = { type: 'customer', id: session.customer_id, requestId: req.requestId };
       req.club = { sessionId: session.id, customerId: session.customer_id!, actor };
       return true;

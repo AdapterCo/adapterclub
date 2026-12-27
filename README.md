@@ -42,10 +42,10 @@ A seed cria duas empresas isoladas, `barbearia` e `cafe`, cada uma com duas unid
 - Equipe: `manager@`, `attendant@`, `marketing@` e `analyst@` nos mesmos domínios
 - Clientes: celulares `(11) 99000-0001` a `0004` (barbearia) e `(11) 99100-0001` a `0004` (café)
 
-Nenhum SMS, e-mail ou WhatsApp é enviado de verdade. Para ler o código de acesso ou o link de convite, consulte o simulador:
+Nenhum SMS, e-mail ou WhatsApp é enviado de verdade. O cliente entra só com nome e celular; o segundo de cada empresa vem sem confirmação, para testar essa etapa no atendimento. Para ler o link de convite, consulte o simulador:
 
 ```bash
-curl "http://localhost:4000/v1/dev/messages?to=%2B5511990000001"
+curl "http://localhost:4000/v1/dev/messages?to=convidado%40exemplo.test"
 ```
 
 ## Verificar

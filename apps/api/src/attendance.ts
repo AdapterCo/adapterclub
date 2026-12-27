@@ -3,7 +3,7 @@ import { Body, Controller, Get, HttpCode, Inject, Injectable, Param, Patch, Post
 import { ApiTags } from '@nestjs/swagger';
 import {
   adjustmentCreate, type AttendanceCustomer, type CustomerDetail, type CustomerListItem, customerQuery, customerUpdate, type HistoryItem,
-  exchangeCreate, identify, inScope, type Page, pageQuery, redemptionConfirm, redemptionReserve, type RedemptionResult, type SegmentCondition, type SegmentFilter, type UnitScope, visitCreate, type VisitResult,
+  DEVICE_CODE_LENGTH, exchangeCreate, identify, inScope, type Page, pageQuery, redemptionConfirm, redemptionReserve, type RedemptionResult, type SegmentCondition, type SegmentFilter, type UnitScope, visitCreate, type VisitResult,
   WALLET_CODE_LENGTH,
 } from '@club/contracts';
 import { Db, Prisma, type tenant_customers, type Tx } from '@club/db';
@@ -87,6 +87,10 @@ export class AttendanceService {
     if (customer.status !== 'active') throw conflict('CUSTOMER_INACTIVE', 'Este cliente está inativo.');
     return customer;
   }
+  /** Até a loja confirmar, o cliente acumula mas não gasta: o celular pode ser de outra pessoa. */
+  requireConfirmed(customer: tenant_customers) {
+    if (!customer.confirmed_at) throw conflict('CUSTOMER_UNCONFIRMED', 'Confirme o cliente antes de usar benefícios. Leia o código que aparece no cartão dele.');
+  }
   /** Consome o código temporário do cartão, uma única vez. */
   async useCode(tx: Tx, ctx: TenantCtx, customerId: string, code: string | undefined) {
     const now = new Date();
@@ -108,18 +112,27 @@ export class AttendanceService {
   }
   async view(tx: Tx, ctx: TenantCtx, c: tenant_customers): Promise<AttendanceCustomer> {
     return {
-      id: c.id, name: c.name, phone: this.phone(ctx, c.phone), status: c.status,
+      id: c.id, name: c.name, phone: this.phone(ctx, c.phone), status: c.status, confirmed: c.confirmed_at !== null,
       programs: await cardPrograms(tx, c.id), grants: await customerGrants(tx, c.id),
       balances: await customerBalances(tx, c.id), catalog: await customerCatalog(tx, this.env, c.id, ctx.timezone), coupons: await customerCoupons(tx, c.id, ctx.timezone),
     };
   }
 
-  async identify(ctx: TenantCtx, body: z.output<typeof identify>) {
+  async identify(ctx: TenantCtx, body: z.output<typeof identify>): Promise<AttendanceCustomer> {
     await rateLimit(this.db, 'identify', ctx.staffId, 120, 600);
     return this.db.tenant(ctx.tenantId, async (tx) => {
       let customer: tenant_customers | null;
       let by = 'phone';
-      if ('code' in body && plainCode(body.code).length === WALLET_CODE_LENGTH) {
+      let deviceRequestId: string | undefined;
+      if ('code' in body && plainCode(body.code).length === DEVICE_CODE_LENGTH) {
+        const request = await tx.device_requests.findUnique({
+          where: { tenant_id_code_hash: { tenant_id: ctx.tenantId, code_hash: codeHash(this.env, ctx.tenantId, body.code) } }, include: { card: true },
+        });
+        if (!request || request.closed_at || request.expires_at <= new Date()) throw new ApiException(404, 'CODE_INVALID', 'Este pedido venceu. Peça ao cliente para gerar outro código.');
+        customer = request.card;
+        by = 'device';
+        deviceRequestId = request.id;
+      } else if ('code' in body && plainCode(body.code).length === WALLET_CODE_LENGTH) {
         // Código fixo do cartão da carteira: identifica, como o telefone, e não serve para confirmar resgate.
         const pass = await tx.wallet_passes.findFirst({ where: { code: plainCode(body.code), status: 'active' }, include: { customer: true } });
         if (!pass) throw new ApiException(404, 'CODE_INVALID', 'Este cartão da carteira não vale mais. Peça ao cliente para abrir o cartão web.');
@@ -141,7 +154,7 @@ export class AttendanceService {
         if (!customer) throw new ApiException(404, 'NOT_FOUND', 'Nenhum cliente deste clube com este telefone.');
       }
       await audit(tx, ctx.actor, { tenantId: ctx.tenantId, action: 'customer.identified', resource: 'tenant_customers', resourceId: customer.id, data: { by } });
-      return this.view(tx, ctx, customer);
+      return { ...(await this.view(tx, ctx, customer)), ...(deviceRequestId && { deviceRequestId }) };
     });
   }
 
@@ -228,7 +241,7 @@ export class AttendanceService {
     await this.activeUnit(tx, ctx, body.unitId);
     const owner = await tx.reward_grants.findUnique({ where: { id: body.grantId } });
     if (!owner) throw notFound('Recompensa');
-    await this.activeCustomer(tx, owner.tenant_customer_id);
+    this.requireConfirmed(await this.activeCustomer(tx, owner.tenant_customer_id));
     await this.lockGrant(tx, body.grantId);
     const grant = await tx.reward_grants.findUniqueOrThrow({ where: { id: body.grantId }, include: { version: true } });
     // Troca por pontos nasce reservada; se vencer, os pontos voltam e o cliente troca de novo.
@@ -259,6 +272,7 @@ export class AttendanceService {
     return this.db.tenant(ctx.tenantId, (tx) => idempotent(tx, ctx.tenantId, ctx.actor, 'exchange', key, body, async () => {
       await this.activeUnit(tx, ctx, body.unitId);
       const customer = await this.activeCustomer(tx, body.customerId);
+      this.requireConfirmed(customer);
       await releaseStale(tx, customer.id);
       await tx.$queryRaw`SELECT id FROM rewards WHERE id = ${body.rewardId}::uuid FOR UPDATE`;
       const reward = await tx.rewards.findUnique({ where: { id: body.rewardId } });
@@ -390,7 +404,7 @@ export class AttendanceController {
       const rows = await tx.tenant_customers.findMany({ where: { id: { in: ids } }, orderBy: { id: 'desc' } });
       const tags = await tagsOf(tx, ids, ctx.timezone);
       return page(rows, q.limit, (c) => ({
-        id: c.id, name: c.name, phone: this.service.phone(ctx, c.phone), status: c.status, joinedAt: c.joined_at.toISOString(), lastActivityAt: iso(c.last_activity_at), tags: tags.get(c.id)!,
+        id: c.id, name: c.name, phone: this.service.phone(ctx, c.phone), status: c.status, confirmed: c.confirmed_at !== null, joinedAt: c.joined_at.toISOString(), lastActivityAt: iso(c.last_activity_at), tags: tags.get(c.id)!,
       }));
     });
   }

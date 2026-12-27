@@ -6,7 +6,7 @@ Situação em 27/12/2026: o sistema está pronto para staging. **Não está pron
 
 Depende do proprietário:
 
-- [ ] Provedor do código de acesso (SMS ou WhatsApp) e de e-mail. Sem eles a produção não inicia.
+- [ ] Provedor de e-mail, para convites de equipe e recuperação de senha. Sem ele a produção não inicia.
 - [ ] Revisão jurídica dos termos, do aviso de privacidade, dos prazos de retenção e do cashback. Ver [dados pessoais](../security/lgpd.md).
 - [ ] Revisão contábil do cashback.
 - [ ] Certificado de `club.adapterco.com.br` na VPS. O DNS já aponta para o Cloudflare.
@@ -21,7 +21,7 @@ Pode ficar para depois do piloto, com o recurso desligado: WhatsApp, Apple Walle
 1. Coloque o projeto em um repositório Git privado e confirme que o CI passa inteiro.
 2. Confirme que o CI passou e publicou as imagens.
 3. Siga o [deploy na VPS](../operations/README.md#deploy-na-vps-com-traefik), em `club.adapterco.com.br`. Use só dados fictícios.
-4. Mantenha `OTP_PROVIDER=dev` e `EMAIL_PROVIDER=dev`. Os códigos aparecem em `/plataforma/operacao`, só para a administração.
+4. Mantenha `OTP_PROVIDER=off` e `EMAIL_PROVIDER=dev`. Os links enviados por e-mail aparecem em `/plataforma/operacao`, só para a administração.
 5. Cadastre-se no painel, rode `platform:admin` e ligue a verificação em duas etapas.
 6. Confira o IP: erre a senha de dois aparelhos em redes diferentes e veja se os limites são separados. Se não forem, o Traefik não está vendo o IP do Cloudflare; confira a [ADR 0009](../adr/0009-traefik-dominio-unico.md).
 7. Rode a cópia de segurança e o ensaio de restauração.
@@ -35,7 +35,10 @@ Faça em staging e anote aparelho, sistema, navegador, data e resultado.
 |---|---|---|---|
 | Ler o QR impresso pela câmera | [ ] | [ ] | Abre a página da empresa |
 | Encostar na tag NFC gravada com a mesma URL | [ ] | [ ] | Abre exatamente a mesma página, sem dar carimbo |
-| Cadastro com código, recusando ofertas | [ ] | [ ] | Cartão criado sem ofertas |
+| Cadastro com nome e celular, recusando ofertas | [ ] | [ ] | Cartão abre na hora, sem ofertas |
+| Confirmação do cliente pelo atendente | [ ] | [ ] | Benefícios liberados; antes disso, só acumula |
+| Mesmo celular em outro aparelho, liberado pela loja | [ ] | [ ] | Cartão abre no novo e some do antigo |
+| Fechar o navegador e abrir de novo no dia seguinte | [ ] | [ ] | Cartão continua aberto |
 | Leitura do QR do cliente pelo atendente | [ ] | [ ] | Cliente identificado em poucos segundos |
 | Visita, compra, resgate e estorno | [ ] | [ ] | Saldo igual no painel e no cartão |
 | Perder a rede ao confirmar e tentar de novo | [ ] | [ ] | Um só lançamento |

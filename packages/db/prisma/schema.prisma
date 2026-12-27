@@ -353,6 +353,7 @@ model customers {
   contacts customer_contacts[]
   tenants  tenant_customers[]
   sessions auth_sessions[]
+  requests device_requests[]
 }
 
 model customer_contacts {
@@ -375,7 +376,7 @@ model tenant_customers {
   /// Nulo só depois da anonimização, junto com o telefone (CHECK).
   customer_id      String?       @db.Uuid
   name             String
-  /// Cópia local do telefone verificado no vínculo: o tenant nunca consulta customer_contacts.
+  /// Telefone informado no vínculo. Só vale como prova depois de `confirmed_at`. O tenant nunca consulta customer_contacts.
   phone            String?
   email            String?
   birth_date       DateTime?     @db.Date
@@ -389,6 +390,10 @@ model tenant_customers {
   anonymized_at    DateTime?     @db.Timestamptz(3)
   /// HMAC do telefone removido: só impede indicação repetida da mesma pessoa.
   phone_guard      String?
+  /// Quando a loja (ou o código por mensagem) confirmou que o celular é da pessoa. Nulo: acumula, mas não usa benefícios nem recebe mensagens.
+  confirmed_at     DateTime?     @db.Timestamptz(3)
+  /// Quem da equipe confirmou. Nulo quando foi por código.
+  confirmed_by     String?       @db.Uuid
   updated_at       DateTime      @default(now()) @updatedAt @db.Timestamptz(3)
 
   tenant      tenants                @relation(fields: [tenant_id], references: [id], onDelete: Restrict)
@@ -399,6 +404,7 @@ model tenant_customers {
   grants      reward_grants[]
   redemptions redemptions[]
   codes       identification_codes[]
+  devices     device_requests[]
   privacy     privacy_requests[]
   purchases   purchases[]
   coupons     coupons[]
@@ -934,6 +940,27 @@ model identification_codes {
   customer tenant_customers @relation(fields: [tenant_id, tenant_customer_id], references: [tenant_id, id], onDelete: Restrict)
 
   @@unique([tenant_id, code_hash])
+  @@index([expires_at])
+}
+
+/// Pedido para abrir em outro aparelho um cartão que já existe. Só a equipe libera, e o cartão passa para o novo aparelho.
+model device_requests {
+  id                 String    @id @default(uuid(7)) @db.Uuid
+  tenant_id          String    @db.Uuid
+  tenant_customer_id String    @db.Uuid
+  /// Identidade do aparelho que pediu.
+  customer_id        String    @db.Uuid
+  code_hash          String
+  expires_at         DateTime  @db.Timestamptz(3)
+  closed_at          DateTime? @db.Timestamptz(3)
+  approved_by        String?   @db.Uuid
+  created_at         DateTime  @default(now()) @db.Timestamptz(3)
+
+  card   tenant_customers @relation(fields: [tenant_id, tenant_customer_id], references: [tenant_id, id], onDelete: Restrict)
+  device customers        @relation(fields: [customer_id], references: [id], onDelete: Restrict)
+
+  @@unique([tenant_id, code_hash])
+  @@index([tenant_customer_id])
   @@index([expires_at])
 }
 

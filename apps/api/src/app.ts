@@ -22,6 +22,7 @@ import { cloudflareClientIp } from './client-ip.ts';
 import { ApiException, ENV, type Env } from './core.ts';
 import { CouponsController } from './coupons.ts';
 import { AlertsController, CustomerCrmController, PrivacyController, SegmentsController, TagsController } from './crm.ts';
+import { DevicesController } from './devices.ts';
 import { MembersController } from './members.ts';
 import { Metrics, MetricsController } from './metrics.ts';
 import { Mfa } from './mfa.ts';
@@ -74,7 +75,7 @@ export async function createApp(env: Env) {
   @Module({
     controllers: [
       StaffAuthController, CustomerAuthController, TenantsController, MembersController, RewardsController, ProgramsController,
-      AttendanceController, PurchasesController, CouponsController, PublicController, MeController, ReportsController, OperationalReportsController, ExportsController,
+      DevicesController, AttendanceController, PurchasesController, CouponsController, PublicController, MeController, ReportsController, OperationalReportsController, ExportsController,
       TagsController, SegmentsController, CustomerCrmController, PrivacyController, AlertsController, ReferralsController,
       MessagingController, TemplatesController, CustomerMessagesController, CampaignsController, AutomationsController, SendReportController, WebhooksController,
       CardWalletsController, WalletsController, AppleWebServiceController, PlatformController,

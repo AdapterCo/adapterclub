@@ -62,7 +62,7 @@ Fonte: seção 14 de [`instrucao.md`](../instrucao.md). Todas as fases são obri
 
 ### Pendências
 
-- Provedores reais de OTP e e-mail: sem eles a produção não inicia.
+- Provedor real de e-mail: sem ele a produção não inicia.
 - Segundo fator e confirmação do e-mail do dono.
 - Telas da administração da plataforma (fase 6). As APIs existentes não aparecem na navegação.
 - Tela de auditoria: a API existe.
@@ -72,7 +72,7 @@ Fonte: seção 14 de [`instrucao.md`](../instrucao.md). Todas as fases são obri
 
 | Risco | Tratamento |
 |---|---|
-| Custo e entrega do canal de OTP | Escolher o provedor antes do piloto |
+| Custo e entrega do canal de OTP | Resolvido: a loja confirma o cliente (ADR 0010) |
 | Termos e privacidade são modelos | Revisão jurídica antes de dados reais |
 | Backup não ensaiado | Obrigatório antes de produção |
 | Limites de tentativa por IP atrás de proxy | Conferir `TRUST_PROXY_HOPS` em staging |
@@ -360,13 +360,22 @@ Na [execução do commit `a3d4604`](https://github.com/AdapterCo/adapterclub/act
 
 Por decisão do proprietário, o Club usa o Traefik existente e um só endereço, `club.adapterco.com.br`. Ver a [ADR 0009](adr/0009-traefik-dominio-unico.md). As jornadas do navegador passaram a usar um endereço único, com as mesmas rotas, e o CI ensaia o deploy ao lado de outro projeto.
 
+### Instalação na VPS, em 27/12/2026
+
+O proprietário instalou o commit `83b0dfc` em modo staging. Os seis containers subiram, o certificado saiu e as outras aplicações continuaram no mesmo estado.
+
+### Confirmação na loja, em 27/12/2026
+
+Por decisão do proprietário, o cliente entra sem código por mensagem e a equipe o confirma. Ver a [ADR 0010](adr/0010-confirmacao-na-loja.md). Migration `20261227000009_store_confirmation`; testes em `store-access.test.ts` e na jornada principal.
+
+Os testes também mostraram que a atualização das carteiras comparava o relógio do banco com o do Node. Com milissegundos de diferença, um cartão podia esperar a passada seguinte. Agora usa só o do banco. Verificação local: lint, tipos, build, 283 testes (1 pulado por falta de Redis) e 42 jornadas no Chromium. Firefox, WebKit e o ensaio do deploy só rodam no CI.
+
 ### Não executado
 
-- Deploy na VPS, atrás do Traefik real.
 - NFC, câmera, Safari e leitores de tela em aparelhos reais.
 - Staging, produção, provedores reais e teste de invasão por terceiros.
 - Correção do aviso moderado em `cron-parser`, que depende do BullMQ.
 
 ## Decisões do proprietário
 
-Provedor de OTP e e-mail, logo definitiva, domínios, planos e preços, contas Apple e Google, WhatsApp, cobrança, textos legais e retenção. Conta do WhatsApp e textos de consentimento são necessários para homologar a fase 4.
+Provedor de e-mail, logo definitiva, domínios, planos e preços, contas Apple e Google, WhatsApp, cobrança, textos legais e retenção. Conta do WhatsApp e textos de consentimento são necessários para homologar a fase 4.

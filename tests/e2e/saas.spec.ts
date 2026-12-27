@@ -5,7 +5,7 @@ import path from 'node:path';
 import { DEFAULT_POINTS_RULES } from '@club/contracts';
 import { expect, type Page, test } from '@playwright/test';
 import { PORTS } from '../../playwright.config.ts';
-import { ADMIN, audit, join, login, mobile, send } from './helpers.ts';
+import { ADMIN, audit, confirmInStore, join, mobile, send } from './helpers.ts';
 
 test.describe.configure({ mode: 'serial' });
 
@@ -45,8 +45,8 @@ test.beforeAll(async ({ browser }) => {
     cwd: path.resolve(import.meta.dirname, '../..'), env: { ...process.env, DATABASE_URL: `postgresql://club_runtime:club_runtime@localhost:${PORTS.db}/adapter_club` },
   });
   await customer.goto((await send<{ url: string }>(owner, ADMIN, 'GET', '/tenant/capture-link')).url);
-  await login(customer, PHONE);
-  await join(customer, 'Rita Fictícia');
+  await join(customer, 'Rita Fictícia', PHONE);
+  await confirmInStore(owner, customer);
 });
 test.afterAll(async () => {
   for (const page of [owner, admin, customer]) await page.context().close();

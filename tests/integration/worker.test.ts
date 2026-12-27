@@ -85,7 +85,7 @@ describe('limpeza', () => {
   it('remove só dados técnicos vencidos', async () => {
     await api.customer();
     await api.sql(`UPDATE otp_challenges SET expires_at = now() - interval '2 days'`);
-    await api.sql('UPDATE rate_limits SET expires_at = now()');
+    await api.sql(`UPDATE rate_limits SET expires_at = now() - interval '1 second'`);
     const before = (await api.sql('SELECT count(*)::int AS n FROM benefit_ledger'))[0].n;
     const result = await cleanup(api.db);
     expect(result.otp).toBeGreaterThan(0);

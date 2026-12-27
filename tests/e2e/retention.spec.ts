@@ -1,6 +1,6 @@
 import { DEFAULT_POINTS_RULES } from '@club/contracts';
 import { expect, type Page, test } from '@playwright/test';
-import { ADMIN, audit, join, login, mobile, send } from './helpers.ts';
+import { ADMIN, audit, confirmInStore, join, mobile, send } from './helpers.ts';
 
 test.describe.configure({ mode: 'serial' });
 
@@ -71,12 +71,12 @@ test('automação ativa dá as boas-vindas a quem entra', async () => {
   await expect(owner.getByText('Ativa', { exact: true })).toBeVisible();
 
   await accepts.goto(link);
-  await login(accepts, '11900000101');
   await accepts.getByLabel(/promoções|ofertas/i).check();
-  await join(accepts, 'Olga Aceita');
+  await join(accepts, 'Olga Aceita', '11900000101');
+  await confirmInStore(owner, accepts);
   await refuses.goto(link);
-  await login(refuses, '11900000102');
-  await join(refuses, 'Raul Recusa');
+  await join(refuses, 'Raul Recusa', '11900000102');
+  await confirmInStore(owner, refuses);
 
   await expect(async () => {
     await owner.reload();

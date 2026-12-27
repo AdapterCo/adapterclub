@@ -26,9 +26,10 @@ CLUB_DB_RUNTIME_PASSWORD=$(secret)
 SESSION_SECRET=$(secret)
 CREDENTIALS_KEY=$(secret)
 METRICS_TOKEN=
-# staging aceita o simulador de códigos e de e-mail. production só inicia com provedores reais.
+# staging aceita o simulador de e-mail. production só inicia com provedor real.
 APP_ENV=staging
-OTP_PROVIDER=dev
+# off: a equipe confirma o cliente na loja, sem código por mensagem.
+OTP_PROVIDER=off
 EMAIL_PROVIDER=dev
 ENV
 docker compose config --quiet

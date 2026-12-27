@@ -295,6 +295,7 @@ export class CustomerCrmController {
       await tx.customer_notes.deleteMany(mine);
       await tx.tag_assignments.deleteMany(mine);
       await tx.identification_codes.deleteMany(mine);
+      await tx.device_requests.deleteMany(mine);
       await suppressPending(tx, mine.where, 'customer_removed');
       await revokePasses(tx, ctx.tenantId, mine.where, 'customer_removed', ctx.actor);
       await tx.messages.updateMany({ ...mine, data: { variables: {} } });

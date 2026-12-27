@@ -81,7 +81,7 @@ export type CommunicationItem = {
 /** Versão do cliente: só o que saiu, sem motivos internos. */
 export type OwnMessage = Pick<CommunicationItem, 'id' | 'purpose' | 'text'> & { sentAt: string };
 export const REASONS: Record<string, string> = {
-  no_consent: 'Não aceita ofertas', notifications_off: 'Desligou os avisos', provider_opt_out: 'Parou as ofertas pelo WhatsApp', customer_inactive: 'Cadastro inativo', customer_removed: 'Dados removidos',
+  no_consent: 'Não aceita ofertas', customer_unconfirmed: 'Celular ainda não confirmado na loja', notifications_off: 'Desligou os avisos', provider_opt_out: 'Parou as ofertas pelo WhatsApp', customer_inactive: 'Cadastro inativo', customer_removed: 'Dados removidos',
   frequency_cap: 'Já recebeu o máximo de ofertas da semana', campaign_cancelled: 'Campanha cancelada', automation_stopped: 'Automação pausada', expired: 'Passou do prazo útil', coupon_unavailable: 'Cupom indisponível',
   template_unavailable: 'Modelo não aprovado', temporary: 'WhatsApp fora do ar depois de várias tentativas', unconfirmed: 'Envio sem confirmação; não repetido para evitar duplicidade', rejected: 'Recusada pelo WhatsApp', unreachable: 'Número sem WhatsApp ou inalcançável',
   provider_limit: 'Limite de ofertas do WhatsApp para este cliente', no_channel: 'WhatsApp não conectado', segment_unavailable: 'Segmento arquivado', empty_audience: 'Nenhum cliente elegível', cooldown: 'Dentro do intervalo da automação', customer_limit: 'Limite por cliente atingido', monthly_limit: 'Limite mensal atingido',

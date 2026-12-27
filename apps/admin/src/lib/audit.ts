@@ -12,6 +12,8 @@ const ACTION: Record<string, string> = {
   'redemption.cancelled': 'Resgate cancelado',
   'customer.joined': 'Cliente cadastrado',
   'customer.identified': 'Cliente identificado',
+  'customer.confirmed': 'Cliente confirmado na loja',
+  'customer.device_changed': 'Cartão liberado em outro celular',
   'customer.updated': 'Cliente alterado',
   'customer.anonymized': 'Dados do cliente excluídos',
   'customer.data_copied': 'Dados do cliente copiados',

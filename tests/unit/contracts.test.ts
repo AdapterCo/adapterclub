@@ -52,6 +52,8 @@ describe('ambiente', () => {
   };
   it('recusa simuladores em produção', () => {
     expect(() => loadEnv(production)).toThrow(/OTP_PROVIDER: simulador proibido/);
+    // Sem código por mensagem, a loja confirma o cliente: nenhum provedor é necessário.
+    expect(() => loadEnv({ ...production, OTP_PROVIDER: 'off' })).toThrow(/^(?![\s\S]*OTP_PROVIDER)/);
   });
   it('exige segredos do WhatsApp e recusa o simulador em produção', () => {
     expect(() => loadEnv({ ...production, WHATSAPP_PROVIDER: 'dev' })).toThrow(/WHATSAPP_PROVIDER: simulador proibido/);

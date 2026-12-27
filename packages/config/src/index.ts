@@ -15,7 +15,8 @@ const schema = z
     ADMIN_URL: origin,
     CARD_URL: origin,
     SESSION_SECRET: z.string().min(32),
-    OTP_PROVIDER: z.enum(['dev']),
+    /** off: a loja confirma o cliente no atendimento, sem enviar código. dev: simulador de código por mensagem. */
+    OTP_PROVIDER: z.enum(['off', 'dev']).default('off'),
     EMAIL_PROVIDER: z.enum(['dev']),
     /** dev: simulador. cloud: WhatsApp Cloud API oficial, ainda não homologada. off: sem canal. */
     WHATSAPP_PROVIDER: z.enum(['dev', 'cloud', 'off']).default('off'),

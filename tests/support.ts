@@ -59,7 +59,7 @@ export const ok = (r: Reply) => {
   return r.body;
 };
 
-export async function startApi() {
+export async function startApi(overrides: Record<string, string> = {}) {
   const name = `t_${randomUUID().replaceAll('-', '')}`;
   const ownerUrl = new URL(inject('ownerUrl'));
   const admin = new pg.Client({ connectionString: ownerUrl.href.replace(/\/[^/]*$/, '/postgres') });
@@ -70,7 +70,7 @@ export async function startApi() {
 
   const env = loadEnv({
     APP_ENV: 'test', LOG_LEVEL: process.env.TEST_LOG ?? 'silent', DATABASE_URL: at(inject('appUrl')), API_URL: 'http://api.test', ADMIN_URL: ADMIN, CARD_URL: CARD,
-    SESSION_SECRET: randomUUID() + randomUUID(), OTP_PROVIDER: 'dev', EMAIL_PROVIDER: 'dev', WHATSAPP_PROVIDER: 'dev', APPLE_WALLET_PROVIDER: 'dev', GOOGLE_WALLET_PROVIDER: 'dev', BILLING_PROVIDER: 'sandbox', BILLING_WEBHOOK_SECRET: 'test-billing-secret-'.repeat(2), WHATSAPP_APP_SECRET: 'test-app-secret-123', WHATSAPP_VERIFY_TOKEN: 'test-verify-token-123', STORAGE_DIR: path.join(os.tmpdir(), 'adapter-club-files', name),
+    SESSION_SECRET: randomUUID() + randomUUID(), OTP_PROVIDER: 'dev', EMAIL_PROVIDER: 'dev', WHATSAPP_PROVIDER: 'dev', APPLE_WALLET_PROVIDER: 'dev', GOOGLE_WALLET_PROVIDER: 'dev', BILLING_PROVIDER: 'sandbox', BILLING_WEBHOOK_SECRET: 'test-billing-secret-'.repeat(2), WHATSAPP_APP_SECRET: 'test-app-secret-123', WHATSAPP_VERIFY_TOKEN: 'test-verify-token-123', STORAGE_DIR: path.join(os.tmpdir(), 'adapter-club-files', name), ...overrides,
   });
   const { app, document } = await createApp(env);
   await app.listen(0);

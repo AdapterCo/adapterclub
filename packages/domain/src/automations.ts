@@ -216,8 +216,8 @@ export async function dryRunAutomation(tx: Tx, rule: automation_rules, tenant: t
   const consent = Prisma.sql`EXISTS (SELECT 1 FROM consents k WHERE k.tenant_customer_id = m.customer_id AND k.purpose = 'marketing' AND k.revoked_at IS NULL)`;
   const [totals] = await tx.$queryRaw<{ matches: number; customers: number; blocked: number }[]>`
     SELECT count(*)::int AS matches, count(DISTINCT m.customer_id)::int AS customers, count(DISTINCT m.customer_id) FILTER (WHERE NOT ${consent})::int AS blocked FROM (${query}) m`;
-  const rows = await tx.$queryRaw<(Candidate & { name: string; consent: boolean; off: Date | null })[]>`
-    SELECT m.*, n.name, ${consent} AS consent, n.notifications_off_at AS off FROM (${query}) m JOIN tenant_customers n ON n.id = m.customer_id ORDER BY m.key DESC LIMIT 5`;
+  const rows = await tx.$queryRaw<(Candidate & { name: string; consent: boolean; off: Date | null; confirmed: boolean })[]>`
+    SELECT m.*, n.name, ${consent} AS consent, n.notifications_off_at AS off, n.confirmed_at IS NOT NULL AS confirmed FROM (${query}) m JOIN tenant_customers n ON n.id = m.customer_id ORDER BY m.key DESC LIMIT 5`;
   const template = definition.templateId ? await tx.message_templates.findUnique({ where: { id: definition.templateId } }) : null;
   const marketing = template?.category === 'marketing';
   return {
@@ -226,7 +226,7 @@ export async function dryRunAutomation(tx: Tx, rule: automation_rules, tenant: t
       const values = { ...(sampleBenefit && { beneficio: sampleBenefit, cupom: 'CODIGO' }), ...valuesOf(r.context, tenant.timezone) };
       return {
         id: r.customer_id, name: r.name, text: template && messageText(template.body, template.category, values, firstName(r.name), tenant.name, `${cardUrl}/c/${tenant.public_code}`),
-        blocked: !template ? null : marketing ? (r.consent ? null : 'no_consent') : r.off ? 'notifications_off' : null,
+        blocked: !template ? null : !r.confirmed ? 'customer_unconfirmed' : marketing ? (r.consent ? null : 'no_consent') : r.off ? 'notifications_off' : null,
       };
     }),
   };

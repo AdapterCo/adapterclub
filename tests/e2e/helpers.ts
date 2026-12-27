@@ -22,17 +22,17 @@ export async function send<T>(page: Page, origin: string, method: string, path: 
 export const PHONE = { viewport: { width: 375, height: 812 }, ...(BROWSER !== 'firefox' && { isMobile: true }), hasTouch: true, locale: 'pt-BR' };
 export const mobile = async (browser: Browser) => (await browser.newContext(PHONE)).newPage();
 
-export async function login(page: Page, phone: string) {
-  await page.getByLabel('Seu celular com DDD').fill(phone);
-  await page.getByRole('button', { name: 'Receber código' }).click();
-  await expect(page.getByText('Enviado para')).toBeVisible();
-  const { code } = await send<{ code: string }>(page, CARD, 'GET', `/dev/messages?to=${encodeURIComponent(`+55${phone}`)}`);
-  await page.getByLabel('Código recebido').fill(code);
-  await page.getByRole('button', { name: 'Confirmar código' }).click();
-}
-export async function join(page: Page, name: string) {
+/** Sem código por mensagem: o cartão abre na hora e a loja confirma depois. */
+export async function join(page: Page, name: string, phone: string, outcome: 'card' | 'taken' = 'card') {
   await page.getByLabel('Seu nome').fill(name);
+  await page.getByLabel('Seu celular com DDD').fill(phone);
   await page.getByLabel('Li e aceito os termos do programa').check();
   await page.getByRole('button', { name: 'Entrar no clube' }).click();
-  await expect(page).toHaveURL(/\/cartoes\//);
+  if (outcome === 'card') await expect(page).toHaveURL(/\/cartoes\//);
+}
+/** Confirmação feita pela equipe, com o código da tela do cliente. */
+export async function confirmInStore(owner: Page, customer: Page) {
+  const cardId = new URL(customer.url()).pathname.split('/').pop()!;
+  const { code } = await send<{ code: string }>(customer, CARD, 'GET', `/me/cards/${cardId}/identification`);
+  await send(owner, ADMIN, 'POST', `/tenant/customers/${cardId}/confirm`, { customerCode: code });
 }

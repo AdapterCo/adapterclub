@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { DEFAULT_STAMP_RULES } from '@club/contracts';
 import { type Browser, expect, type Page, test } from '@playwright/test';
-import { ADMIN, audit, CARD, join, login, PHONE, send } from './helpers.ts';
+import { ADMIN, audit, CARD, join, PHONE, send } from './helpers.ts';
 
 test.describe.configure({ mode: 'serial' });
 
@@ -31,8 +31,7 @@ test.afterAll(async () => {
 
 test('iPhone baixa o passe assinado e vê que é um ambiente de teste', async () => {
   await iphone.goto(link);
-  await login(iphone, '11970000001');
-  await join(iphone, 'Cliente Maçã');
+  await join(iphone, 'Cliente Maçã', '11970000001');
   await expect(iphone.getByRole('button', { name: 'Adicionar à Apple Wallet' })).toBeVisible();
   await expect(iphone.getByRole('button', { name: /Google Wallet/ })).toHaveCount(0);
   const download = iphone.waitForEvent('download');
@@ -47,8 +46,7 @@ test('iPhone baixa o passe assinado e vê que é um ambiente de teste', async ()
 
 test('Android cria o cartão no simulador do Google', async () => {
   await android.goto(link);
-  await login(android, '11970000002');
-  await join(android, 'Cliente Robô');
+  await join(android, 'Cliente Robô', '11970000002');
   await expect(android.getByRole('button', { name: /Apple Wallet/ })).toHaveCount(0);
   await android.getByRole('button', { name: 'Adicionar à Google Wallet' }).click();
   await expect(android.getByText('criado só no simulador')).toBeVisible();

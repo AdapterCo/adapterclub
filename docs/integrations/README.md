@@ -4,7 +4,7 @@ Nenhuma integração externa está homologada. "Simulador" quer dizer que nada s
 
 | Integração | Situação | Fase | O que falta |
 |---|---|---|---|
-| Código de acesso (OTP) | Contrato e simulador | 1 | Escolher o canal e o provedor, com credenciais |
+| Código de acesso (OTP) | Opcional e desligado: a loja confirma o cliente ([ADR 0010](../adr/0010-confirmacao-na-loja.md)). Contrato e simulador | 1 | Só se quiser ligar: escolher o canal e o provedor, com credenciais |
 | E-mail transacional | Contrato e simulador | 1 | Escolher o provedor e verificar o domínio |
 | Arquivos | Disco local, funcional | 1 | Decidir se usará armazenamento compatível com S3 |
 | WhatsApp | Adaptador da Cloud API, simulador e testes. **Não homologada** | 4 | Conta, número, modelos aprovados e um envio real |

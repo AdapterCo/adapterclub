@@ -11,7 +11,9 @@
 | Senha do operador descoberta | Verificação em duas etapas opcional; obrigatória para a administração em staging e produção ([ADR 0008](../adr/0008-preparacao-lancamento.md)) |
 | Página enviando dados a outro servidor | CSP limita as conexões à própria API |
 | Força bruta | Limites por IP, conta e telefone; OTP com tentativas limitadas; senhas em Argon2 |
-| Descobrir quem tem conta | Respostas iguais em OTP e recuperação de senha |
+| Descobrir quem tem conta | Respostas iguais em OTP e recuperação de senha. Exceção aceita: o cadastro mostra se o número já tem cartão naquele clube, com limite por IP |
+| Tomar o cartão de outra pessoa | O cartão existente só abre em outro aparelho com liberação da equipe; pedido de 10 minutos, uso único, auditado |
+| Cadastro com número alheio | Sem confirmação da loja, não usa benefícios nem recebe mensagens |
 | Fraude de carimbos | Só a equipe confirma visita; intervalo mínimo; idempotência; auditoria |
 | Uso duplicado de cupom ou saldo | Reserva e confirmação com a conta bloqueada; limite contado na mesma transação |
 | Adivinhar cupom | Resposta única para código inválido e limite de tentativas por operador |
@@ -48,7 +50,7 @@ Prazos técnicos provisórios, a confirmar com o jurídico:
 | Dado | Prazo |
 |---|---|
 | Limites de tentativa | ao vencer |
-| Códigos OTP e de identificação | 1 dia após vencer |
+| Códigos OTP, de identificação e pedidos de novo aparelho | 1 dia após vencer |
 | Sessões, convites, links de senha | 30 dias após vencer |
 | Chaves de idempotência e eventos entregues | 30 dias |
 | Arquivos exportados | 24 horas |

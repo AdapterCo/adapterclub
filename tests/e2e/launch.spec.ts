@@ -114,3 +114,15 @@ test('sem conexão, a tela aberta continua e os links esperam a rede', async () 
   await page.getByRole('link', { name: 'Clientes', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Clientes' })).toBeVisible();
 });
+
+test('se o navegador se engana sobre a rede, a tela volta sozinha', async () => {
+  await page.evaluate(() => {
+    Object.defineProperty(navigator, 'onLine', { value: false, configurable: true });
+    window.dispatchEvent(new Event('offline'));
+  });
+  await expect(page.getByText('Sem conexão')).toBeVisible();
+  // Nenhum evento "online" chega: só a tentativa de falar com o servidor.
+  await expect(page.getByText('Sem conexão')).toHaveCount(0);
+  await page.getByRole('link', { name: 'Recompensas', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Recompensas' })).toBeVisible();
+});

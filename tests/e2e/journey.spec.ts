@@ -111,12 +111,13 @@ test('cliente entra pelo link sem ganhar nada por abrir a página', async () => 
   await customer.getByRole('button', { name: 'Entrar no clube' }).click();
   await expect(customer.getByRole('img', { name: '0 de 5 carimbos' })).toBeVisible();
 
-  // Reabrir o link (QR, NFC ou URL) leva ao mesmo cartão, sem carimbo.
-  const card = customer.url();
+  // Reabrir o link (QR, NFC ou URL) leva ao mesmo cartão, sem carimbo. A câmera do celular abre uma aba nova.
+  const again = await customer.context().newPage();
   // A página redireciona antes de terminar de carregar.
-  await customer.goto(link, { waitUntil: 'commit' });
-  await expect(customer).toHaveURL(card);
-  await expect(customer.getByRole('img', { name: '0 de 5 carimbos' })).toBeVisible();
+  await again.goto(link, { waitUntil: 'commit' });
+  await expect(again).toHaveURL(customer.url());
+  await expect(again.getByRole('img', { name: '0 de 5 carimbos' })).toBeVisible();
+  await again.close();
 });
 
 test('atendente identifica pelo código e cinco visitas geram a recompensa', async () => {

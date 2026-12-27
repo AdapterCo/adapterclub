@@ -1,15 +1,41 @@
 'use client';
-import { useEffect, useSyncExternalStore } from 'react';
+import { useEffect, useState } from 'react';
 
-const subscribe = (notify: () => void) => {
-  window.addEventListener('online', notify);
-  window.addEventListener('offline', notify);
-  return () => { window.removeEventListener('online', notify); window.removeEventListener('offline', notify); };
-};
+/** O navegador pode não avisar que a rede voltou, ou se enganar ao dizer que ela caiu. Por isso, enquanto está fora, tenta o servidor. */
+function useOnline() {
+  const [online, setOnline] = useState(true);
+  useEffect(() => {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let stopped = false;
+    const wait = () => {
+      clearTimeout(timer);
+      if (stopped) return;
+      setOnline(false);
+      timer = setTimeout(() => void check(), 3000);
+    };
+    const check = async () => {
+      const reachable = navigator.onLine || await fetch('/icon.svg', { method: 'HEAD', cache: 'no-store' }).then((r) => r.ok, () => false);
+      if (!reachable) return wait();
+      clearTimeout(timer);
+      if (!stopped) setOnline(true);
+    };
+    const back = () => void check();
+    window.addEventListener('online', back);
+    window.addEventListener('offline', wait);
+    if (!navigator.onLine) back();
+    return () => {
+      stopped = true;
+      clearTimeout(timer);
+      window.removeEventListener('online', back);
+      window.removeEventListener('offline', wait);
+    };
+  }, []);
+  return online;
+}
 
 /** Sem rede, trocar de tela levaria à página de erro do navegador e apagaria o que está aberto. Aqui o link espera. */
 export function OfflineNotice({ message = 'Sem conexão. Esta tela continua aberta, e os links voltam a funcionar com a internet.' }: { message?: string }) {
-  const online = useSyncExternalStore(subscribe, () => navigator.onLine, () => true);
+  const online = useOnline();
   useEffect(() => {
     if (online) return;
     const hold = (e: MouseEvent) => {

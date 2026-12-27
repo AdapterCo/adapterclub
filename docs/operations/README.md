@@ -19,7 +19,7 @@ pnpm platform:admin pessoa@empresa.com
 pnpm platform:admin pessoa@empresa.com --remover
 ```
 
-Em produção, a imagem `migrate` tem o comando: `docker compose -f docker-compose.prod.yml run --rm migrate pnpm platform:admin pessoa@empresa.com`. Depois, a área fica em `/plataforma`.
+Em produção, a imagem `migrate` tem o comando: `docker compose -f docker-compose.prod.yml run --rm migrate node --run platform:admin -- pessoa@empresa.com`. Depois, a área fica em `/plataforma`.
 
 Quem perder o aparelho e os códigos de recuperação precisa deste comando, depois de confirmar a identidade por outro meio:
 
@@ -43,7 +43,7 @@ ss -ltn | grep -E ':(3000|3001|4000|6379|54329) '   # precisa sair vazio
 git clone https://github.com/AdapterCo/adapterclub.git && cd adapterclub
 docker compose --profile app up -d --build
 docker compose --profile app ps
-docker compose --profile app run --rm migrate pnpm db:seed
+docker compose --profile app run --rm migrate node --run db:seed
 ```
 
 No computador: `ssh -L 3000:localhost:3000 -L 3001:localhost:3001 -L 4000:localhost:4000 usuario@servidor`, e abra http://localhost:3000. Para parar, `docker compose --profile app stop`.

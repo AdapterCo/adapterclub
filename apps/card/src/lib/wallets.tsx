@@ -18,7 +18,7 @@ const SIMULATED: Record<WalletProvider, string> = {
 
 /** Atalho opcional. Sem carteira configurada ou compatível, nada aparece e o cartão web segue igual. */
 export function Wallets({ cardId }: { cardId: string }) {
-  const { data, reload } = useApi<CardWallet[]>(`/me/cards/${cardId}/wallet`);
+  const { data, reload, setData } = useApi<CardWallet[]>(`/me/cards/${cardId}/wallet`);
   const [notice, setNotice] = useState<string | null>(null);
   const action = useAction();
   const shown = data?.filter((w) => w.active || fits(w.provider)) ?? [];
@@ -27,8 +27,9 @@ export function Wallets({ cardId }: { cardId: string }) {
     setNotice(null);
     const { url, simulated } = await api<WalletIssued>('POST', `/me/cards/${cardId}/wallet/${w.provider}`);
     if (simulated) setNotice(SIMULATED[w.provider]);
+    // Antes do download: no Safari, abrir o arquivo cancela as buscas em andamento.
+    await api<CardWallet[]>('GET', `/me/cards/${cardId}/wallet`).then(setData, () => undefined);
     if (url) window.location.assign(url);
-    reload();
   });
   const remove = (w: CardWallet) => action.run(async () => {
     setNotice(null);

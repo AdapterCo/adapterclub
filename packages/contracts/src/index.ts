@@ -1,3 +1,5 @@
+// Primeiro: vale para os schemas criados a seguir.
+import './browser.ts';
 import { parsePhoneNumberFromString } from 'libphonenumber-js';
 import { z } from 'zod';
 import {

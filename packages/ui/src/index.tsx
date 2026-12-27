@@ -2,6 +2,7 @@
 import { type ButtonHTMLAttributes, type ComponentProps, type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes, type TextareaHTMLAttributes, useEffect, useId, useRef } from 'react';
 import type { ApiFailure } from './client.ts';
 
+export { OfflineNotice } from './offline.tsx';
 export { StampCard } from './stamp-card.tsx';
 
 const TONES = {

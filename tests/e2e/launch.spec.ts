@@ -98,13 +98,19 @@ test('teclado alcança o conteúdo e o menu, com foco visível', async () => {
   expect(outline).toBe(true);
 });
 
-test('sem conexão, a tela explica e volta quando a rede volta', async () => {
+test('sem conexão, a tela aberta continua e os links esperam a rede', async () => {
   await page.goto(`${ADMIN}/recompensas`);
-  await page.getByRole('link', { name: 'Clientes', exact: true }).waitFor();
+  await expect(page.getByRole('heading', { name: 'Recompensas' })).toBeVisible();
   await page.context().setOffline(true);
+  await expect(page.getByText('Sem conexão. Esta tela continua aberta')).toBeVisible();
+  await audit(page, 'sem-conexao');
   await page.getByRole('link', { name: 'Clientes', exact: true }).click();
-  await expect(page.getByText('Sem conexão').or(page.getByRole('heading', { name: 'Recompensas' })).first()).toBeVisible();
+  // Tempo para uma navegação indevida aparecer.
+  await page.waitForTimeout(1500);
+  await expect(page).toHaveURL(/\/recompensas$/);
+  await expect(page.getByRole('heading', { name: 'Recompensas' })).toBeVisible();
   await page.context().setOffline(false);
+  await expect(page.getByText('Sem conexão')).toHaveCount(0);
   await page.getByRole('link', { name: 'Clientes', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Clientes' })).toBeVisible();
 });

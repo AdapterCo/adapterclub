@@ -1,20 +1,7 @@
 'use client';
 import { Button, Failure, Notice, TextField } from '@club/ui';
 import { api, ApiFailure, useAction } from '@club/ui/client';
-import { useEffect, useState, useSyncExternalStore } from 'react';
-
-const subscribe = (update: () => void) => {
-  window.addEventListener('online', update);
-  window.addEventListener('offline', update);
-  return () => {
-    window.removeEventListener('online', update);
-    window.removeEventListener('offline', update);
-  };
-};
-export function OfflineNotice() {
-  const online = useSyncExternalStore(subscribe, () => navigator.onLine, () => true);
-  return online ? null : <Notice tone="warn">Você está sem internet. O saldo na tela pode estar desatualizado.</Notice>;
-}
+import { useEffect, useState } from 'react';
 
 /** null enquanto confere. Sessão ativa também é renovada. */
 export function useCustomerSession() {

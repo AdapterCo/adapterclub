@@ -113,7 +113,8 @@ test('cliente entra pelo link sem ganhar nada por abrir a página', async () => 
 
   // Reabrir o link (QR, NFC ou URL) leva ao mesmo cartão, sem carimbo.
   const card = customer.url();
-  await customer.goto(link);
+  // A página redireciona antes de terminar de carregar.
+  await customer.goto(link, { waitUntil: 'commit' });
   await expect(customer).toHaveURL(card);
   await expect(customer.getByRole('img', { name: '0 de 5 carimbos' })).toBeVisible();
 });

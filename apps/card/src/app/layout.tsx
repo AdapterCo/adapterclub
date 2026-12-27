@@ -1,6 +1,6 @@
 import type { Metadata, Viewport } from 'next';
+import { OfflineNotice } from '@club/ui';
 import type { ReactNode } from 'react';
-import { OfflineNotice } from '@/lib/shared';
 import './globals.css';
 
 export const metadata: Metadata = {
@@ -13,8 +13,8 @@ export default function RootLayout({ children }: { children: ReactNode }) {
   return (
     <html lang="pt-BR">
       <body>
-        <OfflineNotice />
         <main className="mx-auto w-full max-w-md px-4 pt-6 pb-12">{children}</main>
+        <OfflineNotice message="Você está sem internet. O saldo na tela pode estar desatualizado." />
       </body>
     </html>
   );

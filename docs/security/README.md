@@ -73,15 +73,10 @@ Integrações recebem o primeiro nome, os saldos e o código interno do cliente.
 - Primeira execução do CI, com varredura de dependências e imagens.
 - Teste de invasão por terceiros antes de abrir para muitas empresas.
 
-### Dependências com aviso em 27/12/2026
+### Dependências
 
-| Pacote | Gravidade | Alcance aqui |
-|---|---|---|
-| `mysql2` 3.24.4, pelo Prisma | alta | Só na ferramenta de linha de comando; não usamos MySQL |
-| `effect` 3.20.0, pelo Prisma | alta | Só na ferramenta de linha de comando, com arquivos do projeto |
-| `semver` 7.8.5, pelo BullMQ | moderada | Recebe só a versão do Redis |
-| `cron-parser` 4.9.0, pelo BullMQ | moderada | Não usamos expressões cron |
+`effect`, `mysql2` e `semver` foram corrigidos por `overrides` em `pnpm-workspace.yaml`. Resta `cron-parser` 4.9.0, moderado, que depende de nova versão do BullMQ; não usamos expressões cron.
 
-Nenhum recebe dados de usuários. As três primeiras têm correção compatível, a aplicar com `overrides`; a última depende do BullMQ.
+As imagens que rodam não levam `npm`, `pnpm` nem `yarn`. O CI falha com aviso alto ou crítico que já tenha correção.
 
 Papéis, mapa de dados e pedidos dos titulares estão em [dados pessoais](lgpd.md).

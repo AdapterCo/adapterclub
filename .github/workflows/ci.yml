@@ -55,9 +55,7 @@ jobs:
       - uses: pnpm/action-setup@v4
       - uses: actions/setup-node@v5
         with: { node-version: 24 }
-      # Só informa enquanto as correções citadas em docs/security não forem aplicadas. Depois, remova continue-on-error.
       - run: pnpm audit --prod --audit-level high
-        continue-on-error: true
 
   # Imagens, subida completa com Redis, cópia de segurança e restauração.
   containers:
@@ -77,6 +75,8 @@ jobs:
             done
             docker compose --profile app logs --tail 100 "$service"; exit 1
           done
+      - name: Criar os dados de exemplo pela imagem
+        run: docker compose --profile app run --rm migrate node --run db:seed
       - name: Copiar e ensaiar a restauração
         run: |
           openssl rand -hex 32 > "$RUNNER_TEMP/backup.key"

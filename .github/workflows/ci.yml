@@ -27,7 +27,14 @@ jobs:
       # PostgreSQL real, iniciado pelos próprios testes.
       - run: pnpm test
       - run: pnpm build
-      - run: pnpm exec playwright install --with-deps chromium
+      - name: Instalar o navegador
+        # O download às vezes trava: cada tentativa tem 4 minutos.
+        run: |
+          for n in 1 2 3; do
+            timeout --kill-after=10 240 pnpm exec playwright install --with-deps chromium && exit 0
+            echo "::warning title=Navegador::tentativa $n não terminou"
+          done
+          exit 1
       - run: pnpm test:e2e
       - uses: actions/upload-artifact@v4
         if: failure()
@@ -43,7 +50,14 @@ jobs:
       - uses: actions/setup-node@v5
         with: { node-version: 24, cache: pnpm }
       - run: pnpm install --frozen-lockfile
-      - run: pnpm exec playwright install --with-deps ${{ matrix.browser }}
+      - name: Instalar o navegador
+        # O download às vezes trava: cada tentativa tem 4 minutos.
+        run: |
+          for n in 1 2 3; do
+            timeout --kill-after=10 240 pnpm exec playwright install --with-deps ${{ matrix.browser }} && exit 0
+            echo "::warning title=Navegador::tentativa $n não terminou"
+          done
+          exit 1
       - run: pnpm test:e2e
         env: { E2E_BROWSER: "${{ matrix.browser }}" }
 

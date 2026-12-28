@@ -141,6 +141,19 @@ describe('cadastro da equipe', () => {
     expect(replies.map((r) => r.status).sort()).toEqual([201, 409, 409]);
     expect(ok(await shop.http.get('/tenant/members')).filter((m: any) => m.email === body.email)).toHaveLength(1);
   });
+  it('um cadastro espera o outro terminar antes de conferir a equipe', async () => {
+    const body = person();
+    await api.sql('BEGIN');
+    // Faz o papel de um cadastro em andamento na mesma empresa.
+    await api.sql('SELECT id FROM tenants WHERE id = $1 FOR NO KEY UPDATE', [shop.tenantId]);
+    const pending = Promise.all([1, 2].map(() => shop.http.post('/tenant/members', body)));
+    try {
+      await vi.waitFor(async () => expect(await api.sql("SELECT 1 FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock'")).toHaveLength(2), 5_000);
+    } finally {
+      await api.sql('COMMIT');
+    }
+    expect((await pending).map((r) => r.status).sort()).toEqual([201, 409]);
+  });
   it('convite antigo não aceito é concluído pelo cadastro', async () => {
     const body = person();
     const [staff] = await api.sql('INSERT INTO staff_users (id, login, name, updated_at) VALUES (gen_random_uuid(), $1, $1, now()) RETURNING id', [body.email]);

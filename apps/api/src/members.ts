@@ -88,6 +88,8 @@ export class MembersController {
     // Mesmo limite do login: este formulário também confere senha.
     await rateLimit(this.db, 'login-account', body.email, 10, 900);
     return this.db.tenant(ctx.tenantId, async (tx) => {
+      // Um cadastro por vez na empresa: sem isso, o segundo pedido não veria o primeiro e regravaria o perfil. Não bloqueia o atendimento.
+      await tx.$queryRaw`SELECT id FROM tenants WHERE id = ${ctx.tenantId}::uuid FOR NO KEY UPDATE`;
       await this.assertCanGrant(tx, ctx, body);
       const existing = await tx.memberships.findFirst({ where: { staff: { login: body.email } } });
       if (existing && existing.status !== 'invited') throw conflict('ALREADY_MEMBER', 'Esta pessoa já faz parte da equipe.');

@@ -399,7 +399,9 @@ O proprietário recusou a aparência anterior e aprovou a identidade do Adapter 
 - **Telas do cliente:** a cor da loja toma o topo do cartão e da página de entrada e cada bloco em "Meus cartões". A frase do cartão diz o que a pessoa já ganhou ou quanto falta.
 - **Empresas novas:** começam com azul e amarelo da Adapter, no lugar do violeta. As existentes mantêm a cor salva.
 
-Verificação local: lint, tipos, build, 297 testes (1 pulado por falta de Redis) e 44 jornadas no Chromium, com WCAG e larguras de 375 e 320 px. Firefox, WebKit e o ensaio do deploy só rodam no CI.
+O CI também mostrou um defeito antigo: dois cadastros quase simultâneos da mesma pessoa na equipe podiam ser aceitos, e o segundo regravava o perfil. O cadastro agora usa a trava da empresa, com teste em `auth.test.ts`.
+
+Verificação local: lint, tipos, build, 298 testes (1 pulado por falta de Redis) e 44 jornadas no Chromium, com WCAG e larguras de 375 e 320 px. Firefox, WebKit e o ensaio do deploy só rodam no CI.
 
 ### Não executado
 

@@ -126,3 +126,17 @@ test('se o navegador se engana sobre a rede, a tela volta sozinha', async () => 
   await page.getByRole('link', { name: 'Recompensas', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Recompensas' })).toBeVisible();
 });
+
+test('se a rede cai durante o carregamento, a tela carrega sozinha quando ela volta', async () => {
+  const pending = Promise.withResolvers<void>();
+  await page.route('**/v1/tenant/rewards', async (route) => { await pending.promise; await route.abort('internetdisconnected'); });
+  await page.goto(`${ADMIN}/recompensas`);
+  await expect(page.getByRole('heading', { name: 'Recompensas' })).toBeVisible();
+  await page.context().setOffline(true);
+  pending.resolve();
+  await expect(page.getByText('Sem conexão. Verifique a internet')).toBeVisible();
+  await page.unroute('**/v1/tenant/rewards');
+  await page.context().setOffline(false);
+  await expect(page.getByText('Sem conexão')).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Cadastrar recompensa' }).first()).toBeEnabled();
+});

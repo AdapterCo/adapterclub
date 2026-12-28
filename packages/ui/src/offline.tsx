@@ -14,7 +14,7 @@ function useOnline() {
       timer = setTimeout(() => void check(), 3000);
     };
     const check = async () => {
-      const reachable = navigator.onLine || await fetch('/icon.svg', { method: 'HEAD', cache: 'no-store' }).then((r) => r.ok, () => false);
+      const reachable = navigator.onLine || await fetch('/icon.svg', { method: 'HEAD', cache: 'no-store', signal: AbortSignal.timeout(5000) }).then((r) => r.ok, () => false);
       if (!reachable) return wait();
       clearTimeout(timer);
       if (!stopped) setOnline(true);

@@ -50,6 +50,13 @@ export function useApi<T>(path: string | null) {
     return () => { live = false; };
   }, [path, version]);
   const current = state.path === path;
+  // Leitura cortada pela queda da rede: tenta de novo sozinha, para o erro não ficar preso depois que ela volta.
+  const failed = current ? state.error : null;
+  useEffect(() => {
+    if (failed?.code !== 'OFFLINE') return;
+    const timer = setTimeout(() => setVersion((v) => v + 1), 3000);
+    return () => clearTimeout(timer);
+  }, [failed]);
   return {
     data: current ? state.data : null, error: current ? state.error : null, loading: path !== null && !current,
     reload: useCallback(() => setVersion((v) => v + 1), []),

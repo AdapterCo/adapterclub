@@ -171,11 +171,9 @@ export async function startApi(overrides: Record<string, string> = {}) {
     accept: async (m: { http: Http; cardId: string }) => ok(await m.http.patch('/me/preferences', { cardId: m.cardId, marketing: true })),
     async staff(owner: Http, scope: Record<string, unknown>) {
       const email = `equipe-${randomUUID().slice(0, 8)}@exemplo.test`;
-      const { id } = ok(await owner.post('/tenant/members', { email, allUnits: false, unitIds: [], ...scope }));
-      const message = messages.last(email);
-      if (message?.purpose !== 'invite') throw new Error('Convite não enviado');
+      const { id } = ok(await owner.post('/tenant/members', { name: 'Pessoa Equipe', email, password: PASSWORD, allUnits: false, unitIds: [], ...scope }));
       const http = new Http(base, ADMIN);
-      ok(await http.post('/auth/staff/invite/accept', { token: message.link.split('#')[1], name: 'Pessoa Equipe', password: PASSWORD }));
+      ok(await http.post('/auth/staff/login', { email, password: PASSWORD }));
       return { http, email, id: id as string };
     },
     /** Extrato, saldo da conta e cartão aberto (ou lotes) precisam coincidir, lote por lote. */

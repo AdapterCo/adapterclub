@@ -28,6 +28,12 @@ x-env: &env
   CREDENTIALS_KEY: ${CREDENTIALS_KEY:?defina}
   OTP_PROVIDER: ${OTP_PROVIDER:?defina}
   EMAIL_PROVIDER: ${EMAIL_PROVIDER:?defina}
+  SMTP_HOST: ${SMTP_HOST:-}
+  SMTP_PORT: ${SMTP_PORT:-}
+  SMTP_SECURE: ${SMTP_SECURE:-}
+  SMTP_USER: ${SMTP_USER:-}
+  SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+  EMAIL_FROM: ${EMAIL_FROM:-}
   METRICS_TOKEN: ${METRICS_TOKEN:-}
   WHATSAPP_PROVIDER: ${WHATSAPP_PROVIDER:-off}
   WHATSAPP_APP_SECRET: ${WHATSAPP_APP_SECRET:-}
@@ -94,7 +100,7 @@ services:
     mem_limit: 384m
     environment: { <<: *env, NODE_OPTIONS: "--max-old-space-size=192" }
     volumes: [club_files:/data/files]
-    networks: [internal, proxy]
+    networks: [internal, proxy, egress]
     depends_on: { adapter-club-postgres: { condition: service_healthy }, adapter-club-redis: { condition: service_healthy } }
     labels:
       - traefik.enable=true

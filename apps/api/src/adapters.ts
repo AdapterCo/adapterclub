@@ -8,10 +8,10 @@ import sharp from 'sharp';
 import { Public } from './access.ts';
 import { ApiException, Doc, ENV, type Env, invalid, notFound } from './core.ts';
 
-// ---------- Mensagens transacionais (OTP, convite, recuperação). Nunca marketing. ----------
+// ---------- Mensagens transacionais (OTP e recuperação de senha). Nunca marketing. ----------
 export type OutgoingMessage =
   | { channel: 'phone'; to: string; purpose: 'otp'; code: string }
-  | { channel: 'email'; to: string; purpose: 'invite' | 'password_reset'; link: string };
+  | { channel: 'email'; to: string; purpose: 'password_reset'; link: string };
 
 export abstract class Messenger {
   abstract send(message: OutgoingMessage): Promise<void>;

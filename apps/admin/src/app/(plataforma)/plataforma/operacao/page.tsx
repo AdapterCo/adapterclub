@@ -8,7 +8,7 @@ const QUEUE: Record<QueueName, [string, string]> = {
   outbox: ['Eventos internos', 'Publicação para as rotinas.'], webhooks: ['Webhooks', 'Avisos aos sistemas das empresas.'], messages: ['Mensagens', 'Falhas dos últimos 7 dias. Não se repetem daqui, para não enviar em dobro.'],
   integrationEvents: ['Eventos de integrações', 'Aguardam a equipe de cada empresa.'], wallets: ['Cartões das carteiras', 'O sistema tenta de novo sozinho.'], exports: ['Exportações', 'Relatórios em CSV.'],
 };
-const MODE: Record<string, string> = { dev: 'Simulador', sandbox: 'Simulador', off: 'Desligado' };
+const MODE: Record<string, string> = { smtp: 'Ligado (SMTP)', dev: 'Simulador', sandbox: 'Simulador', off: 'Desligado' };
 
 const JOB: Record<string, string> = { relay: 'Publicação de eventos', expire: 'Vencimentos', referrals: 'Indicações', exports: 'Exportações', cleanup: 'Limpeza', automations: 'Automações', notifications: 'Avisos', campaigns: 'Campanhas', wallets: 'Carteiras', webhooks: 'Webhooks', subscriptions: 'Assinaturas', dispatch: 'Envio de mensagens', templates: 'Modelos de mensagem' };
 

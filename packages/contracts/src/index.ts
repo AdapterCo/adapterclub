@@ -90,12 +90,6 @@ export type SimulatedMessage = { message: null | { purpose: string; code?: strin
 export const selectTenant = z.object({ tenantId: uuid });
 export const passwordForgot = z.object({ email });
 export const passwordReset = z.object({ token: z.string().min(20).max(100), password });
-export const inviteAccept = z.object({
-  token: z.string().min(20).max(100),
-  name: text(120, 2).optional(),
-  password: currentPassword,
-  code: mfaCode.optional(),
-});
 export const otpRequest = z.object({ phone });
 export const otpVerify = z.object({ phone, code: z.string().trim().regex(/^\d{6}$/, 'O código tem 6 números') });
 
@@ -128,7 +122,7 @@ const memberScope = {
 };
 const hasUnits = (v: { allUnits: boolean; unitIds: string[] }) => v.allUnits || v.unitIds.length > 0;
 const unitsMessage = { message: 'Escolha ao menos uma unidade', path: ['unitIds'] };
-export const memberInvite = z.object({ email, ...memberScope }).refine(hasUnits, unitsMessage);
+export const memberCreate = z.object({ name: text(120, 2), email, password, ...memberScope }).refine(hasUnits, unitsMessage);
 export const memberUpdate = z.object({ ...memberScope, status: z.enum(['active', 'disabled']) }).refine(hasUnits, unitsMessage);
 
 const hex = z.string().toLowerCase().regex(/^#[0-9a-f]{6}$/, 'Cor inválida');

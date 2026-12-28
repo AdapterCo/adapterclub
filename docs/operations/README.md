@@ -6,7 +6,7 @@ Deploy, DNS, certificados e qualquer mudança no VPS dependem de autorização d
 
 ## O que impede produção hoje
 
-A API recusa iniciar com `APP_ENV=production` enquanto `OTP_PROVIDER` ou `EMAIL_PROVIDER` for o simulador. O e-mail ainda não tem provedor real; para o cliente, use `OTP_PROVIDER=off`, em que a [loja confirma](../adr/0010-confirmacao-na-loja.md). Veja [integrações](../integrations/README.md). O simulador de WhatsApp também é recusado; use `WHATSAPP_PROVIDER=off` até homologar. O mesmo vale para `APPLE_WALLET_PROVIDER`, `GOOGLE_WALLET_PROVIDER` e `BILLING_PROVIDER`.
+A API recusa iniciar com `APP_ENV=production` enquanto `OTP_PROVIDER` ou `EMAIL_PROVIDER` for o simulador. Para o e-mail, use [SMTP](../integrations/README.md#e-mail-por-smtp); para o cliente, use `OTP_PROVIDER=off`, em que a [loja confirma](../adr/0010-confirmacao-na-loja.md). Veja [integrações](../integrations/README.md). O simulador de WhatsApp também é recusado; use `WHATSAPP_PROVIDER=off` até homologar. O mesmo vale para `APPLE_WALLET_PROVIDER`, `GOOGLE_WALLET_PROVIDER` e `BILLING_PROVIDER`.
 
 `CREDENTIALS_KEY` agora é obrigatória em staging e produção: ela cifra os segredos de webhook. Trocá-la obriga a gerar novos segredos.
 

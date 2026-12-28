@@ -31,6 +31,13 @@ APP_ENV=staging
 # off: a equipe confirma o cliente na loja, sem código por mensagem.
 OTP_PROVIDER=off
 EMAIL_PROVIDER=dev
+# Para enviar a recuperação de senha de verdade, use EMAIL_PROVIDER=smtp e preencha:
+SMTP_HOST=
+SMTP_PORT=587
+SMTP_SECURE=false
+SMTP_USER=
+SMTP_PASSWORD=
+EMAIL_FROM=
 ENV
 docker compose config --quiet
 echo "Criado: $PWD/.env"

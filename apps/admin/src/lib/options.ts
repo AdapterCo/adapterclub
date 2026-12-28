@@ -34,7 +34,7 @@ export const COUPON_STATUS: Record<Coupon['status'], { label: string; tone: Tone
   paused: { label: 'Pausado', tone: 'warn' }, expired: { label: 'Vencido', tone: 'neutral' }, ended: { label: 'Encerrado', tone: 'neutral' },
 };
 export const MEMBER_STATUS: Status = {
-  invited: { label: 'Convite pendente', tone: 'warn' }, disabled: { label: 'Sem acesso', tone: 'neutral' },
+  invited: { label: 'Cadastro pendente', tone: 'warn' }, disabled: { label: 'Sem acesso', tone: 'neutral' },
 };
 export const REFERRAL_STATUS: Record<ReferralStatus, { label: string; tone: Tone }> = {
   captured: { label: 'Link aberto', tone: 'neutral' }, associated: { label: 'Cadastro feito', tone: 'warn' }, pending: { label: 'Aguardando prazo', tone: 'warn' }, qualified: { label: 'Qualificada sem benefício', tone: 'warn' },

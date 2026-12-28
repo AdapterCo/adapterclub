@@ -17,7 +17,15 @@ const schema = z
     SESSION_SECRET: z.string().min(32),
     /** off: a loja confirma o cliente no atendimento, sem enviar código. dev: simulador de código por mensagem. */
     OTP_PROVIDER: z.enum(['off', 'dev']).default('off'),
-    EMAIL_PROVIDER: z.enum(['dev']),
+    /** dev: simulador, proibido em produção. smtp: envio real, só da recuperação de senha. */
+    EMAIL_PROVIDER: z.enum(['dev', 'smtp']),
+    SMTP_HOST: optional,
+    SMTP_PORT: z.string().optional().transform((v) => Number(v || 587)).pipe(z.number().int().min(1).max(65_535)),
+    /** true: cifrado desde o início (porta 465). false: a conexão precisa passar a cifrada antes da senha (587). */
+    SMTP_SECURE: z.enum(['true', 'false', '']).default('false').transform((v) => v === 'true'),
+    SMTP_USER: optional,
+    SMTP_PASSWORD: optional,
+    EMAIL_FROM: optional,
     /** dev: simulador. cloud: WhatsApp Cloud API oficial, ainda não homologada. off: sem canal. */
     WHATSAPP_PROVIDER: z.enum(['dev', 'cloud', 'off']).default('off'),
     WHATSAPP_API_VERSION: z.string().regex(/^v\d+\.\d+$/).default('v27.0'),
@@ -52,6 +60,10 @@ const schema = z
   })
   .superRefine((env, ctx) => {
     const fail = (path: string, message: string) => ctx.addIssue({ code: 'custom', path: [path], message });
+    if (env.EMAIL_PROVIDER === 'smtp') {
+      for (const key of ['SMTP_HOST', 'SMTP_USER', 'SMTP_PASSWORD'] as const) if (!env[key]) fail(key, 'obrigatório com o envio por SMTP');
+      if (!/^([^<>\r\n]+<[^\s<>@]+@[^\s<>@]+>|[^\s<>@]+@[^\s<>@]+)$/.test(env.EMAIL_FROM ?? '')) fail('EMAIL_FROM', 'use o formato Nome <endereco@dominio>');
+    }
     if (env.WHATSAPP_PROVIDER !== 'off') {
       if ((env.WHATSAPP_APP_SECRET ?? '').length < 16) fail('WHATSAPP_APP_SECRET', 'obrigatório com o WhatsApp ligado');
       if ((env.WHATSAPP_VERIFY_TOKEN ?? '').length < 16) fail('WHATSAPP_VERIFY_TOKEN', 'obrigatório com o WhatsApp ligado');

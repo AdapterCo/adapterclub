@@ -1,4 +1,5 @@
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { randomUUID } from 'node:crypto';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { type Api, ADMIN, CARD, ok, PASSWORD, type Shop, startApi } from '../support.ts';
 
 let api: Api;
@@ -79,27 +80,73 @@ describe('operador', () => {
     const owner = await api.owner('Senha');
     const anon = api.http(ADMIN);
     expect((await anon.post('/auth/staff/password/forgot', { email: 'ninguem@exemplo.test' })).status).toBe(202);
-    expect(api.messages.last('ninguem@exemplo.test')).toBeUndefined();
     expect((await anon.post('/auth/staff/password/forgot', { email: owner.email })).status).toBe(202);
-    const message = api.messages.last(owner.email)!;
+    // O envio acontece depois da resposta.
+    const message = await vi.waitFor(() => { const m = api.messages.last(owner.email); if (!m) throw new Error('sem e-mail'); return m; });
     const token = message.channel === 'email' ? message.link.split('#')[1] : '';
+    expect(api.messages.last('ninguem@exemplo.test')).toBeUndefined();
     ok(await anon.post('/auth/staff/password/reset', { token, password: 'nova-senha-ficticia' }));
     expect((await anon.post('/auth/staff/password/reset', { token, password: 'outra-senha-ficticia' })).body.code).toBe('INVALID_LINK');
     expect((await owner.http.get('/auth/staff/me')).status).toBe(401);
     ok(await anon.post('/auth/staff/login', { email: owner.email, password: 'nova-senha-ficticia' }));
   });
-  it('convite de quem já tem conta exige a senha atual e não a substitui', async () => {
-    const other = await api.owner('Convidada');
-    ok(await shop.http.post('/tenant/members', { email: other.email, role: 'attendant', allUnits: true }));
-    const message = api.messages.last(other.email)!;
-    const token = message.channel === 'email' ? message.link.split('#')[1] : '';
+  it('falha do e-mail não muda a resposta da recuperação', async () => {
+    const down = await startApi({ EMAIL_PROVIDER: 'smtp', SMTP_HOST: '127.0.0.1', SMTP_PORT: '1', SMTP_USER: 'usuario', SMTP_PASSWORD: 'senha', EMAIL_FROM: 'Adapter Club <nao-responda@exemplo.test>' });
+    const owner = await down.owner('Sem e-mail');
+    const ask = (email: string) => down.http(ADMIN).post('/auth/staff/password/forgot', { email });
+    const [known, unknown] = [await ask(owner.email), await ask('ninguem@exemplo.test')];
+    expect([known.status, known.body]).toEqual([202, unknown.body]);
+    await vi.waitFor(async () => expect(await down.sql('SELECT 1 FROM staff_tokens')).toHaveLength(1));
+    await down.stop();
+  });
+});
+
+describe('cadastro da equipe', () => {
+  const person = (extra: object = {}) => ({ name: 'Nova Atendente', email: `nova-${randomUUID().slice(0, 8)}@exemplo.test`, password: 'senha-inicial-123', role: 'attendant', allUnits: true, ...extra });
+
+  it('a pessoa entra na hora, sem convite nem e-mail', async () => {
+    const body = person();
+    expect(ok(await shop.http.post('/tenant/members', body)).newAccount).toBe(true);
+    expect(api.messages.last(body.email)).toBeUndefined();
     const http = api.http(ADMIN);
-    expect((await http.post('/auth/staff/invite/accept', { token, name: 'Golpe', password: 'senha-do-atacante' })).status).toBe(401);
-    ok(await http.post('/auth/staff/invite/accept', { token, password: PASSWORD }));
-    expect((await http.post('/auth/staff/invite/accept', { token, password: PASSWORD })).body.code).toBe('INVALID_LINK');
+    ok(await http.post('/auth/staff/login', { email: body.email, password: body.password }));
+    expect(ok(await http.get('/auth/staff/me'))).toMatchObject({ name: 'Nova Atendente', active: { tenantId: shop.tenantId, role: 'attendant' } });
+    expect((await shop.http.post('/tenant/members', body)).body.code).toBe('ALREADY_MEMBER');
+    const [log] = await api.sql("SELECT row_to_json(a)::text AS row FROM audit_logs a WHERE action = 'member.created'");
+    expect(log.row).not.toContain(body.password);
+    expect((await shop.http.post('/tenant/members', person({ password: 'curta' }))).body.fieldErrors).toHaveProperty('password');
+  });
+  it('conta que já existe só entra com a senha atual, que não muda', async () => {
+    const other = await api.owner('Outra empresa');
+    const add = (password: string) => shop.http.post('/tenant/members', person({ email: other.email, password }));
+    expect(await add('senha-escolhida-pelo-dono')).toMatchObject({ status: 409, body: { code: 'EMAIL_IN_USE' } });
+    expect(ok(await shop.http.get('/tenant/members')).some((m: any) => m.email === other.email)).toBe(false);
+    expect(ok(await add(PASSWORD)).newAccount).toBe(false);
+    const http = api.http(ADMIN);
+    expect((await http.post('/auth/staff/login', { email: other.email, password: 'senha-escolhida-pelo-dono' })).status).toBe(401);
+    ok(await http.post('/auth/staff/login', { email: other.email, password: PASSWORD }));
     const me = ok(await http.get('/auth/staff/me'));
     expect(me.tenants).toHaveLength(2);
-    expect(me.active).toMatchObject({ tenantId: shop.tenantId, role: 'attendant' });
+    expect(me.name).toBe('Dono Outra empresa');
+  });
+  it('não serve para descobrir senhas', async () => {
+    const other = await api.owner('Alvo');
+    const statuses: number[] = [];
+    for (let i = 0; i < 11; i++) statuses.push((await shop.http.post('/tenant/members', person({ email: other.email, password: `tentativa-numero-${i}` }))).status);
+    expect(statuses.at(-1)).toBe(429);
+  });
+  it('cadastro simultâneo do mesmo e-mail cria uma pessoa só', async () => {
+    const body = person();
+    const replies = await Promise.all([1, 2, 3].map(() => shop.http.post('/tenant/members', body)));
+    expect(replies.map((r) => r.status).sort()).toEqual([201, 409, 409]);
+    expect(ok(await shop.http.get('/tenant/members')).filter((m: any) => m.email === body.email)).toHaveLength(1);
+  });
+  it('convite antigo não aceito é concluído pelo cadastro', async () => {
+    const body = person();
+    const [staff] = await api.sql('INSERT INTO staff_users (id, login, name, updated_at) VALUES (gen_random_uuid(), $1, $1, now()) RETURNING id', [body.email]);
+    await api.sql("INSERT INTO memberships (id, tenant_id, staff_id, role, status, updated_at) VALUES (gen_random_uuid(), $1, $2, 'attendant', 'invited', now())", [shop.tenantId, staff.id]);
+    ok(await shop.http.post('/tenant/members', body));
+    ok(await api.http(ADMIN).post('/auth/staff/login', { email: body.email, password: body.password }));
   });
 });
 

@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { type Api, ADMIN, CARD, ok, type Shop, startApi } from '../support.ts';
+import { type Api, ADMIN, CARD, ok, PASSWORD, type Shop, startApi } from '../support.ts';
 
 let api: Api;
 let a: Shop;
@@ -126,11 +126,11 @@ describe('perfis e unidades', () => {
   });
   it('gerente com gestão de equipe não concede mais do que possui', async () => {
     const manager = await api.staff(a.http, { role: 'manager', unitIds: [a.unitId], permissions: [{ permission: 'members.manage', granted: true }] });
-    const invite = (scope: object) => manager.http.post('/tenant/members', { email: `x${randomUUID().slice(0, 6)}@exemplo.test`, allUnits: false, unitIds: [a.unitId], ...scope });
-    expect((await invite({ role: 'owner', allUnits: true })).status).toBe(403);
-    expect((await invite({ role: 'attendant', permissions: [{ permission: 'loyalty.adjust', granted: true }] })).status).toBe(403);
-    expect((await invite({ role: 'attendant', allUnits: true })).status).toBe(403);
-    expect((await invite({ role: 'attendant' })).status).toBe(201);
+    const add = (scope: object) => manager.http.post('/tenant/members', { name: 'Pessoa Nova', password: PASSWORD, email: `x${randomUUID().slice(0, 6)}@exemplo.test`, allUnits: false, unitIds: [a.unitId], ...scope });
+    expect((await add({ role: 'owner', allUnits: true })).status).toBe(403);
+    expect((await add({ role: 'attendant', permissions: [{ permission: 'loyalty.adjust', granted: true }] })).status).toBe(403);
+    expect((await add({ role: 'attendant', allUnits: true })).status).toBe(403);
+    expect((await add({ role: 'attendant' })).status).toBe(201);
     const owner = ok(await a.http.get('/tenant/members')).find((m: any) => m.role === 'owner');
     expect((await manager.http.patch(`/tenant/members/${owner.id}`, { role: 'attendant', allUnits: true, status: 'disabled' })).status).toBe(403);
   });

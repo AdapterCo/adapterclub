@@ -5,7 +5,7 @@ Nenhuma integração externa está homologada. "Simulador" quer dizer que nada s
 | Integração | Situação | Fase | O que falta |
 |---|---|---|---|
 | Código de acesso (OTP) | Opcional e desligado: a loja confirma o cliente ([ADR 0010](../adr/0010-confirmacao-na-loja.md)). Contrato e simulador | 1 | Só se quiser ligar: escolher o canal e o provedor, com credenciais |
-| E-mail transacional | Contrato e simulador | 1 | Escolher o provedor e verificar o domínio |
+| E-mail (só recuperação de senha) | SMTP, simulador e testes. **Não homologada** | 1 | Um envio real pelo Amazon SES |
 | Arquivos | Disco local, funcional | 1 | Decidir se usará armazenamento compatível com S3 |
 | WhatsApp | Adaptador da Cloud API, simulador e testes. **Não homologada** | 4 | Conta, número, modelos aprovados e um envio real |
 | Apple Wallet | Passe assinado, serviço de atualização, simulador e testes. **Não homologada** | 5 | Conta de desenvolvedor, certificado do passe e um iPhone |
@@ -15,10 +15,26 @@ Nenhuma integração externa está homologada. "Simulador" quer dizer que nada s
 | Webhooks de saída | Funcional, testado com servidor local | 6 | Um destino real na internet |
 | Cobrança de assinaturas | Contrato e simulador. **Não homologada** | 6 | Provedor, condições comerciais e credenciais |
 
-## Adicionar o provedor de OTP ou e-mail
+## E-mail por SMTP
+
+Usado só para recuperar a senha ([ADR 0012](../adr/0012-equipe-sem-convite.md)). No `.env`:
+
+```bash
+EMAIL_PROVIDER=smtp
+SMTP_HOST=email-smtp.sa-east-1.amazonaws.com
+SMTP_PORT=587
+SMTP_SECURE=false
+SMTP_USER=usuário SMTP do serviço
+SMTP_PASSWORD=senha SMTP do serviço
+EMAIL_FROM="Adapter Club <nao-responda@adapterco.com.br>"
+```
+
+Com `SMTP_SECURE=false`, a conexão ainda precisa ser cifrada antes da senha. Ao subir, a API registra `servidor de e-mail pronto` ou `Servidor de e-mail recusou a conexão`, com o código do erro. Falhas de envio aparecem como `E-mail de recuperação não enviado`. O remetente precisa ser de um domínio verificado no serviço.
+
+## Adicionar o provedor de OTP
 
 1. Implemente `Messenger` em `apps/api/src/adapters.ts`, seguindo a documentação oficial vigente.
-2. Inclua o nome em `OTP_PROVIDER` ou `EMAIL_PROVIDER` e as credenciais em `packages/config`.
+2. Inclua o nome em `OTP_PROVIDER` e as credenciais em `packages/config`.
 3. Teste entrega, falha, tempo limite e limite de envio em conta de homologação.
 4. Atualize esta tabela só depois de um envio real confirmado.
 

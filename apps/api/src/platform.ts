@@ -103,6 +103,10 @@ const toTenant = (t: Prisma.tenantsGetPayload<{ include: typeof tenantInclude }>
 export class PlatformController {
   constructor(@Inject(Db) private readonly db: Db, @Inject(ENV) private readonly env: Env, @Inject(WALLETS) private readonly wallets: Wallets, @Inject(Messenger) private readonly messenger: Messenger) {}
 
+  private simulates() {
+    return this.env.EMAIL_PROVIDER === 'dev' || this.env.OTP_PROVIDER === 'dev';
+  }
+
   @Platform() @Doc('Indicadores somados de todas as empresas')
   @Get('summary')
   summary(): Promise<PlatformSummary> {
@@ -286,7 +290,7 @@ export class PlatformController {
       const jobs = await tx.worker_heartbeats.findMany({ orderBy: { job: 'asc' } });
       const { env } = this;
       return {
-        queues, simulatedMessages: this.messenger instanceof DevMessenger,
+        queues, simulatedMessages: this.simulates(),
         jobs: jobs.map((j) => ({ name: j.job, lastSuccessAt: iso(j.last_success_at), lastFailureAt: iso(j.last_failure_at), error: j.last_error })),
         providers: [
           { name: 'Código de acesso', mode: env.OTP_PROVIDER, homologated: false }, { name: 'E-mail', mode: env.EMAIL_PROVIDER, homologated: false }, { name: 'WhatsApp', mode: env.WHATSAPP_PROVIDER, homologated: false },
@@ -299,8 +303,8 @@ export class PlatformController {
   @Platform() @Doc('Simulador: última mensagem a um contato fictício. Só existe sem provedor real, para testar em staging.', { query: simulatedMessage })
   @Get('simulated-messages')
   async simulated(@Ctx() ctx: StaffSessionCtx, @Query(new Zod(simulatedMessage)) { to }: z.output<typeof simulatedMessage>) {
-    if (!(this.messenger instanceof DevMessenger)) throw notFound('Simulador');
-    const message = this.messenger.last(to) ?? null;
+    if (!this.simulates()) throw notFound('Simulador');
+    const message = (this.messenger as DevMessenger).last(to) ?? null;
     // O contato e o código não vão para a auditoria.
     await this.db.system((tx) => audit(tx, ctx.actor, { action: 'platform.simulator_read', resource: 'messages', data: { found: Boolean(message) } }));
     return { message };

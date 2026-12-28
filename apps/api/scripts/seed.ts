@@ -99,10 +99,7 @@ try {
         const email = `${role}@${shop.slug}.exemplo.test`;
         // Atendente fica só na primeira unidade, para exercitar o escopo.
         const scope = role === 'attendant' ? { allUnits: false, unitIds: [units[0]!.id] } : { allUnits: true };
-        await owner('POST', '/tenant/members', { email, role, ...scope });
-        const invite = messages.last(email);
-        if (invite?.purpose !== 'invite') throw new Error('Convite não gerado');
-        await client(env.ADMIN_URL)('POST', '/auth/staff/invite/accept', { token: invite.link.split('#')[1], name: `Pessoa ${role}`, password: PASSWORD });
+        await owner('POST', '/tenant/members', { name: `Pessoa ${role}`, email, password: PASSWORD, role, ...scope });
       }
 
       const { url } = await owner<{ url: string }>('GET', '/tenant/capture-link');

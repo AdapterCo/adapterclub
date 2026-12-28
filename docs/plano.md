@@ -18,7 +18,7 @@ Fonte: seção 14 de [`instrucao.md`](../instrucao.md). Todas as fases são obri
 ### Entregue
 
 - Monorepo, validação de ambiente, schema, migrations, RLS, auditoria, outbox e worker.
-- Conta do dono, convite de equipe, recuperação de senha, perfis, permissões e escopo por unidade.
+- Conta do dono, cadastro da equipe, recuperação de senha, perfis, permissões e escopo por unidade.
 - Empresa, unidades, marca com rascunho e publicação, logo, link permanente com QR em PNG e SVG e instrução de NFC.
 - Recompensas e programas de carimbos com versões, prévia e resumo das regras.
 - Página pública, login por código, cadastro com consentimentos separados, cartão, QR de identificação, histórico, preferências e pedidos de privacidade.
@@ -62,7 +62,7 @@ Fonte: seção 14 de [`instrucao.md`](../instrucao.md). Todas as fases são obri
 
 ### Pendências
 
-- Provedor real de e-mail: sem ele a produção não inicia.
+- Envio real de e-mail por SMTP: falta homologar.
 - Segundo fator e confirmação do e-mail do dono.
 - Telas da administração da plataforma (fase 6). As APIs existentes não aparecem na navegação.
 - Tela de auditoria: a API existe.
@@ -374,6 +374,10 @@ Os testes também mostraram que a atualização das carteiras comparava o relóg
 
 A pedido do proprietário, a equipe registra o que o cliente consumiu. Ver a [ADR 0011](adr/0011-servicos-e-itens.md). Migration `20261227000010_catalog_items`; testes em `catalog-items.test.ts`, `benefits.spec.ts` e `journey.spec.ts`. Verificação local: lint, tipos, build, 287 testes (1 pulado por falta de Redis), 44 jornadas no Chromium e dados de exemplo em banco vazio. Firefox, WebKit e o ensaio do deploy só rodam no CI.
 
+### Equipe sem convite e e-mail por SMTP, em 27/12/2026
+
+A pedido do proprietário, a equipe é cadastrada direto, e o e-mail só recupera senha. Ver a [ADR 0012](adr/0012-equipe-sem-convite.md). Sem migration. Dependência nova: `nodemailer` 10.6.7; a série 11 tinha poucos dias. Testes em `auth.test.ts`, `email.test.ts` (servidor SMTP falso, com STARTTLS) e na jornada principal. Verificação local: lint, tipos, build, 295 testes (1 pulado por falta de Redis), 44 jornadas no Chromium e dados de exemplo em banco vazio. Nenhum e-mail real foi enviado.
+
 ### Não executado
 
 - NFC, câmera, Safari e leitores de tela em aparelhos reais.
@@ -382,4 +386,4 @@ A pedido do proprietário, a equipe registra o que o cliente consumiu. Ver a [AD
 
 ## Decisões do proprietário
 
-Provedor de e-mail, logo definitiva, domínios, planos e preços, contas Apple e Google, WhatsApp, cobrança, textos legais e retenção. Conta do WhatsApp e textos de consentimento são necessários para homologar a fase 4.
+Logo definitiva, domínios, planos e preços, contas Apple e Google, WhatsApp, cobrança, textos legais e retenção. Conta do WhatsApp e textos de consentimento são necessários para homologar a fase 4.

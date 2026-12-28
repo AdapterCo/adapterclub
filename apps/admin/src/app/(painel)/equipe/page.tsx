@@ -24,11 +24,20 @@ function MemberForm({ member, units, onSaved }: { member: Member | null; units: 
       const scope = { role, allUnits, unitIds: allUnits ? [] : unitIds, permissions };
       void action.run(async () => {
         if (member) await api('PATCH', `/tenant/members/${member.id}`, { ...scope, status: f.get('status') });
-        else await api('POST', '/tenant/members', { ...scope, email: f.get('email') });
-        onSaved(member ? 'Acesso atualizado.' : 'Convite enviado por e-mail. O link vale por 72 horas.');
+        else {
+          const { newAccount } = await api<{ newAccount: boolean }>('POST', '/tenant/members', { ...scope, name: f.get('name'), email: f.get('email'), password: f.get('password') });
+          return onSaved(newAccount ? 'Pessoa cadastrada. Ela já pode entrar com o e-mail e a senha que você definiu.' : 'Pessoa cadastrada. Ela entra com a conta que já tinha.');
+        }
+        onSaved('Acesso atualizado.');
       });
     }}>
-      {member ? <p className="text-muted">{member.email}</p> : <TextField label="E-mail" name="email" type="email" required error={action.field('email')} />}
+      {member ? <p className="text-muted">{member.email}</p> : (
+        <>
+          <TextField label="Nome" name="name" autoComplete="off" required error={action.field('name')} />
+          <TextField label="E-mail" name="email" type="email" autoComplete="off" required hint="Use um e-mail que a pessoa acessa: é por ele que ela recupera a senha." error={action.field('email')} />
+          <TextField label="Senha inicial" name="password" autoComplete="off" spellCheck={false} required hint="Pelo menos 10 caracteres. Para trocar depois, a pessoa usa Esqueci a senha, na tela de entrada." error={action.field('password')} />
+        </>
+      )}
       <SelectField label="Perfil" value={role} onChange={(e) => { const r = e.target.value as Role; setRole(r); setGranted([...ROLE_PERMISSIONS[r]]); }}>
         {ROLES.filter((r) => r !== 'owner' || active.role === 'owner').map((r) => <option key={r} value={r}>{ROLE_LABEL[r]}</option>)}
       </SelectField>
@@ -50,7 +59,7 @@ function MemberForm({ member, units, onSaved }: { member: Member | null; units: 
       </fieldset>
       {member && <SelectField label="Situação" name="status" defaultValue={member.status === 'disabled' ? 'disabled' : 'active'}><option value="active">Ativo</option><option value="disabled">Sem acesso</option></SelectField>}
       <Failure error={action.error} />
-      <Button type="submit" busy={action.busy}>{member ? 'Salvar acesso' : 'Enviar convite'}</Button>
+      <Button type="submit" busy={action.busy}>{member ? 'Salvar acesso' : 'Cadastrar pessoa'}</Button>
     </form>
   );
 }
@@ -65,7 +74,7 @@ export default function TeamPage() {
   const error = members.error ?? units.error;
   return (
     <>
-      <PageHeader title="Equipe" action={<Button onClick={() => { setMessage(null); setEditing('new'); }}>Convidar pessoa</Button>}>Cada pessoa acessa só o que o perfil e as unidades permitem.</PageHeader>
+      <PageHeader title="Equipe" action={<Button onClick={() => { setMessage(null); setEditing('new'); }}>Cadastrar pessoa</Button>}>Cada pessoa acessa só o que o perfil e as unidades permitem.</PageHeader>
       <div className="grid gap-4">
         <Failure error={error} />
         {message && <Notice tone="ok">{message}</Notice>}
@@ -84,7 +93,7 @@ export default function TeamPage() {
           </ul>
         )}
       </div>
-      <Dialog title={editing === 'new' ? 'Convidar pessoa' : 'Editar acesso'} open={editing !== null} onClose={() => setEditing(null)}>
+      <Dialog title={editing === 'new' ? 'Cadastrar pessoa' : 'Editar acesso'} open={editing !== null} onClose={() => setEditing(null)}>
         <MemberForm member={editing === 'new' ? null : editing} units={units.data ?? []} onSaved={(text) => { setEditing(null); setMessage(text); members.reload(); }} />
       </Dialog>
     </>

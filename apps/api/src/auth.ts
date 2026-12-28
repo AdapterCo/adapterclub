@@ -1,8 +1,8 @@
 import { randomInt } from 'node:crypto';
-import { Body, Controller, Get, HttpCode, Inject, Post, Req, Res } from '@nestjs/common';
+import { Body, Controller, Get, HttpCode, Inject, Logger, Post, Req, Res } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
 import {
-  inviteAccept, mfaConfirm, mfaDisable, mfaSetup, type MfaStatus, otpRequest, otpVerify, passwordForgot, passwordReset, selectTenant, staffLogin, staffRegister, type StaffMe,
+  mfaConfirm, mfaDisable, mfaSetup, type MfaStatus, otpRequest, otpVerify, passwordForgot, passwordReset, selectTenant, staffLogin, staffRegister, type StaffMe,
 } from '@club/contracts';
 import { Db } from '@club/db';
 import { hash as argonHash, verify as argonVerify } from '@node-rs/argon2';
@@ -10,6 +10,7 @@ import type { Request, Response } from 'express';
 import type { z } from 'zod';
 import { AccessGuard, type ClubRequest, Ctx, Customer, type CustomerCtx, Public, RequestId, Sessions, StaffSession, type StaffSessionCtx } from './access.ts';
 import { Messenger } from './adapters.ts';
+import { smtpProblem } from './email.ts';
 import { Mfa, platformNeedsMfa } from './mfa.ts';
 import { ApiException, audit, conflict, Doc, ENV, type Env, hmac, invalid, newToken, rateLimit, sameHash, sha256, Zod } from './core.ts';
 
@@ -20,17 +21,10 @@ const DUMMY_HASH = argonHash('conta-inexistente');
 const badLogin = () => new ApiException(401, 'INVALID_CREDENTIALS', 'E-mail ou senha incorretos.');
 const badLink = () => new ApiException(400, 'INVALID_LINK', 'Este link é inválido ou expirou. Peça um novo.');
 
-export async function issueStaffToken(db: Db, staffId: string, purpose: 'invite' | 'password_reset', hours: number, tenantId?: string) {
-  const token = newToken();
-  await db.client.staff_tokens.create({
-    data: { staff_id: staffId, purpose, tenant_id: tenantId ?? null, token_hash: sha256(token), expires_at: new Date(Date.now() + hours * 3_600_000) },
-  });
-  return token;
-}
-
 @ApiTags('Autenticação do operador')
 @Controller('auth/staff')
 export class StaffAuthController {
+  private readonly log = new Logger('RecuperarSenha');
   constructor(
     @Inject(Db) private readonly db: Db,
     @Inject(Sessions) private readonly sessions: Sessions,
@@ -62,7 +56,7 @@ export class StaffAuthController {
       data: { login: body.email, name: body.name, password_hash, status: 'active' }, skipDuplicates: true, select: { id: true },
     });
     if (!created[0]) {
-      throw new ApiException(409, 'ACCOUNT_UNAVAILABLE', 'Não foi possível criar a conta com este e-mail. Entre, recupere a senha ou use o convite recebido.');
+      throw new ApiException(409, 'ACCOUNT_UNAVAILABLE', 'Não foi possível criar a conta com este e-mail. Entre ou recupere a senha.');
     }
     return this.start(res, created[0].id);
   }
@@ -184,12 +178,19 @@ export class StaffAuthController {
   async forgot(@Body(new Zod(passwordForgot)) body: Body<typeof passwordForgot>, @Req() req: Request) {
     await rateLimit(this.db, 'forgot-ip', req.ip ?? '', 20, 3600);
     await rateLimit(this.db, 'forgot-account', body.email, 5, 3600);
-    const staff = await this.db.client.staff_users.findUnique({ where: { login: body.email } });
-    if (staff?.status === 'active') {
-      const token = await issueStaffToken(this.db, staff.id, 'password_reset', 1);
-      await this.messenger.send({ channel: 'email', to: body.email, purpose: 'password_reset', link: `${this.env.ADMIN_URL}/redefinir-senha#${token}` });
-    }
+    // Sem esperar: nem o tempo nem uma falha do e-mail revelam se a conta existe.
+    void this.sendReset(body.email).catch((error) => this.log.error(`E-mail de recuperação não enviado: ${smtpProblem(error)}`));
     return { ok: true };
+  }
+
+  private async sendReset(email: string) {
+    const staff = await this.db.client.staff_users.findUnique({ where: { login: email } });
+    if (staff?.status !== 'active') return;
+    const token = newToken();
+    await this.db.client.staff_tokens.create({
+      data: { staff_id: staff.id, purpose: 'password_reset', token_hash: sha256(token), expires_at: new Date(Date.now() + 3_600_000) },
+    });
+    await this.messenger.send({ channel: 'email', to: email, purpose: 'password_reset', link: `${this.env.ADMIN_URL}/redefinir-senha#${token}` });
   }
 
   @Public() @Doc('Definir nova senha e encerrar todas as sessões', { body: passwordReset })
@@ -208,40 +209,6 @@ export class StaffAuthController {
     });
     await this.sessions.revokeStaff(staffId);
     await this.db.system((tx) => audit(tx, { type: 'staff', id: staffId, requestId: req.requestId }, { action: 'staff.password_reset', resource: 'staff_users', resourceId: staffId }));
-    return { ok: true };
-  }
-
-  @Public() @Doc('Aceitar convite: cria a senha ou confirma a conta existente', { body: inviteAccept })
-  @Post('invite/accept') @HttpCode(200)
-  async accept(@Body(new Zod(inviteAccept)) body: Body<typeof inviteAccept>, @Req() req: ClubRequest, @Res({ passthrough: true }) res: Response) {
-    await rateLimit(this.db, 'invite-ip', req.ip ?? '', 30, 3600);
-    const where = { token_hash: sha256(body.token), purpose: 'invite', used_at: null, expires_at: { gt: new Date() } };
-    const invite = await this.db.client.staff_tokens.findFirst({ where, include: { staff: true } });
-    if (!invite?.tenant_id) throw badLink();
-    const tenantId = invite.tenant_id;
-    const { staff } = invite;
-    let activate: { password_hash: string; name: string; status: 'active' } | undefined;
-    if (staff.password_hash) {
-      if (staff.status !== 'active' || !(await argonVerify(staff.password_hash, body.password))) {
-        throw new ApiException(401, 'INVALID_CREDENTIALS', 'Você já tem conta no Adapter Club. Informe a senha atual dela.');
-      }
-      await this.mfa.challenge(staff.id, body.code);
-    } else {
-      const fieldErrors: Record<string, string> = {};
-      if (!body.name) fieldErrors.name = 'Informe seu nome';
-      if (body.password.length < 10) fieldErrors.password = 'Use pelo menos 10 caracteres';
-      if (Object.keys(fieldErrors).length) throw new ApiException(422, 'VALIDATION', 'Revise os campos destacados.', fieldErrors);
-      activate = { password_hash: await argonHash(body.password), name: body.name!, status: 'active' };
-    }
-    await this.db.tenant(tenantId, async (tx) => {
-      const used = await tx.staff_tokens.updateMany({ where, data: { used_at: new Date() } });
-      if (!used.count) throw badLink();
-      if (activate) await tx.staff_users.update({ where: { id: staff.id }, data: activate });
-      const joined = await tx.memberships.updateMany({ where: { staff_id: staff.id, status: 'invited' }, data: { status: 'active' } });
-      if (!joined.count) throw badLink();
-      await audit(tx, { type: 'staff', id: staff.id, requestId: req.requestId }, { tenantId, action: 'member.joined', resource: 'memberships' });
-    });
-    await this.sessions.create(res, 'staff', staff.id, tenantId);
     return { ok: true };
   }
 }

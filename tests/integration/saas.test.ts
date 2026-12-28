@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { settleSubscriptions, signPayload } from '@club/domain';
 import { DEFAULT_CASHBACK_RULES, FEATURES } from '@club/contracts';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { type Api, type Http, ok, startApi } from '../support.ts';
+import { type Api, type Http, ok, PASSWORD, startApi } from '../support.ts';
 
 let api: Api;
 let platform: { http: Http; email: string; tenantId: string };
@@ -56,8 +56,8 @@ describe('plano', () => {
     const units = await Promise.all(['B', 'C', 'D'].map((n) => shop.http.post('/tenant/units', { name: `Unidade ${n}` })));
     expect(units.map((u) => u.status).sort()).toEqual([201, 409, 409]);
     expect(units.find((u) => u.status === 409)!.body.code).toBe('PLAN_LIMIT');
-    ok(await shop.http.post('/tenant/members', { email: 'um@exemplo.test', role: 'manager', allUnits: true }));
-    expect((await shop.http.post('/tenant/members', { email: 'dois@exemplo.test', role: 'manager', allUnits: true })).body.code).toBe('PLAN_LIMIT');
+    ok(await shop.http.post('/tenant/members', { name: 'Pessoa Um', password: PASSWORD, email: 'um@exemplo.test', role: 'manager', allUnits: true }));
+    expect((await shop.http.post('/tenant/members', { name: 'Pessoa Dois', password: PASSWORD, email: 'dois@exemplo.test', role: 'manager', allUnits: true })).body.code).toBe('PLAN_LIMIT');
     const people = [await api.customer(), await api.customer()];
     const joined = await Promise.all(people.map((p) => p.http.post(`/public/establishments/${shop.code}/join`, { name: 'Pessoa', acceptTerms: true })));
     expect(joined.map((j) => j.status).sort()).toEqual([200, 409]);

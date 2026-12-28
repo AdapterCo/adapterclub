@@ -67,16 +67,6 @@ describe('verificação em duas etapas', () => {
     expect(statuses.at(-1)).toBe(429);
   });
 
-  it('convite aceito por conta protegida também pede o código', async () => {
-    const [guest, host] = [await api.owner('Convidado'), await api.owner('Anfitrião')];
-    const { secret } = await protect(guest);
-    ok(await host.http.post('/tenant/members', { email: guest.email, role: 'attendant', allUnits: true, unitIds: [] }));
-    const token = (api.messages.last(guest.email) as { link: string }).link.split('#')[1];
-    const http = new Http(api.base, ADMIN);
-    expect(await http.post('/auth/staff/invite/accept', { token, password: PASSWORD })).toMatchObject({ status: 401, body: { code: 'MFA_REQUIRED' } });
-    ok(await http.post('/auth/staff/invite/accept', { token, password: PASSWORD, code: await fresh(secret) }));
-  });
-
   it('desliga só com senha e código', async () => {
     const owner = await api.owner('MFA desligar');
     const { recoveryCodes } = await protect(owner);

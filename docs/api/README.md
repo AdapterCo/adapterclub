@@ -84,7 +84,8 @@ As decisões estão na [ADR 0007](../adr/0007-integracoes-saas.md).
 
 ## Conta e monitoramento
 
-- **Duas etapas:** `/auth/staff/mfa` com `setup`, `enable`, `recovery-codes` e `disable`. Com ela ligada, `login` e `invite/accept` respondem `MFA_REQUIRED` (401) até receberem `code`.
+- **Duas etapas:** `/auth/staff/mfa` com `setup`, `enable`, `recovery-codes` e `disable`. Com ela ligada, `login` responde `MFA_REQUIRED` (401) até receber `code`.
+- **Equipe:** `POST /tenant/members` cadastra com nome, e-mail e senha inicial. Se o e-mail já tem conta, exige a senha atual dela ou responde `EMAIL_IN_USE` (409).
 - **Administração sem duas etapas:** `PLATFORM_MFA` (403) em staging e produção.
 - **Auditoria:** `GET /tenant/audit`, com o nome de quem agiu. Exige `audit.read`.
 - **Métricas:** `GET /health/metrics`, com `METRICS_TOKEN`.

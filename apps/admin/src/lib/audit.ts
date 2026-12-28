@@ -57,7 +57,7 @@ const ACTION: Record<string, string> = {
   'messaging.settings_updated': 'Regras de envio alteradas',
   'export.requested': 'Relatório exportado',
   'export.downloaded': 'Relatório baixado',
-  'member.invited': 'Pessoa convidada',
+  'member.created': 'Pessoa cadastrada na equipe', 'member.invited': 'Pessoa convidada',
   'member.joined': 'Pessoa entrou na equipe',
   'member.updated': 'Acesso da equipe alterado',
   'tenant.created': 'Empresa criada',

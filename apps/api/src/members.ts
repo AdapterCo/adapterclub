@@ -1,20 +1,19 @@
 import { assertRoom } from '@club/domain';
 import { Body, Controller, Get, Inject, Param, Patch, Post } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
-import { effectivePermissions, type Member, memberInvite, memberUpdate, type Permission, type Role } from '@club/contracts';
+import { effectivePermissions, type Member, memberCreate, memberUpdate, type Permission, type Role } from '@club/contracts';
 import { Db, type Tx } from '@club/db';
+import { hash as argonHash, verify as argonVerify } from '@node-rs/argon2';
 import type { z } from 'zod';
 import { Ctx, Staff, type TenantCtx } from './access.ts';
-import { Messenger } from './adapters.ts';
-import { issueStaffToken } from './auth.ts';
-import { audit, conflict, Doc, ENV, type Env, forbidden, Id, invalid, notFound, rateLimit, Zod } from './core.ts';
+import { ApiException, audit, conflict, Doc, forbidden, Id, invalid, notFound, rateLimit, Zod } from './core.ts';
 
 type Scope = { role: Role; allUnits: boolean; unitIds: string[]; permissions: { permission: Permission; granted: boolean }[] };
 
 @ApiTags('Equipe')
 @Controller('tenant/members')
 export class MembersController {
-  constructor(@Inject(Db) private readonly db: Db, @Inject(Messenger) private readonly messenger: Messenger, @Inject(ENV) private readonly env: Env) {}
+  constructor(@Inject(Db) private readonly db: Db) {}
 
   /** Ninguém concede mais do que possui: nem perfil, nem permissão, nem unidade. */
   private async assertCanGrant(tx: Tx, ctx: TenantCtx, scope: Scope) {
@@ -57,28 +56,53 @@ export class MembersController {
     }));
   }
 
-  @Staff('members.manage') @Doc('Convidar por e-mail', { body: memberInvite })
+  /**
+   * Conta que vai entrar na equipe. Quem já tem conta só entra com a senha atual dela: o e-mail nunca é
+   * confirmado no cadastro, então alguém poderia criar a conta antes e ganhar acesso a esta empresa.
+   */
+  private async accountFor(tx: Tx, body: z.output<typeof memberCreate>): Promise<{ id: string; created: boolean }> {
+    const taken = () => new ApiException(409, 'EMAIL_IN_USE', 'Este e-mail já tem conta no Adapter Club.', {
+      password: 'Use a senha atual dessa conta ou cadastre a pessoa com outro e-mail.',
+    });
+    const existing = await tx.staff_users.findUnique({ where: { login: body.email } });
+    if (existing?.password_hash) {
+      if (!(await argonVerify(existing.password_hash, body.password)) || existing.status !== 'active') throw taken();
+      return { id: existing.id, created: false };
+    }
+    const data = { name: body.name, password_hash: await argonHash(body.password), status: 'active' as const };
+    if (existing) {
+      // Sobra de um convite antigo que ninguém aceitou: ainda não tem dono.
+      const { count } = await tx.staff_users.updateMany({ where: { id: existing.id, password_hash: null }, data });
+      if (!count) throw taken();
+      return { id: existing.id, created: true };
+    }
+    const [account] = await tx.staff_users.createManyAndReturn({ data: { login: body.email, ...data }, skipDuplicates: true, select: { id: true } });
+    if (!account) throw taken();
+    return { id: account.id, created: true };
+  }
+
+  @Staff('members.manage') @Doc('Cadastrar pessoa na equipe, com a senha inicial', { body: memberCreate })
   @Post()
-  async invite(@Ctx() ctx: TenantCtx, @Body(new Zod(memberInvite)) body: z.output<typeof memberInvite>) {
-    await rateLimit(this.db, 'invite', ctx.tenantId, 50, 86_400);
-    // Conta sem senha até o convidado provar acesso ao e-mail.
-    await this.db.client.staff_users.createMany({ data: { login: body.email, name: body.email }, skipDuplicates: true });
-    const staff = await this.db.client.staff_users.findUniqueOrThrow({ where: { login: body.email } });
-    const id = await this.db.tenant(ctx.tenantId, async (tx) => {
+  async create(@Ctx() ctx: TenantCtx, @Body(new Zod(memberCreate)) body: z.output<typeof memberCreate>) {
+    await rateLimit(this.db, 'member-create', ctx.tenantId, 50, 86_400);
+    // Mesmo limite do login: este formulário também confere senha.
+    await rateLimit(this.db, 'login-account', body.email, 10, 900);
+    return this.db.tenant(ctx.tenantId, async (tx) => {
       await this.assertCanGrant(tx, ctx, body);
-      const key = { tenant_id_staff_id: { tenant_id: ctx.tenantId, staff_id: staff.id } };
-      const existing = await tx.memberships.findUnique({ where: key });
+      const existing = await tx.memberships.findFirst({ where: { staff: { login: body.email } } });
       if (existing && existing.status !== 'invited') throw conflict('ALREADY_MEMBER', 'Esta pessoa já faz parte da equipe.');
       if (!existing) await assertRoom(tx, ctx.tenantId, 'members');
-      const data = { role: body.role, all_units: body.allUnits };
-      const member = await tx.memberships.upsert({ where: key, update: data, create: { tenant_id: ctx.tenantId, staff_id: staff.id, ...data } });
+      const account = await this.accountFor(tx, body);
+      const data = { role: body.role, all_units: body.allUnits, status: 'active' as const };
+      const member = await tx.memberships.upsert({
+        where: { tenant_id_staff_id: { tenant_id: ctx.tenantId, staff_id: account.id } }, update: data, create: { tenant_id: ctx.tenantId, staff_id: account.id, ...data },
+      });
       await this.saveScope(tx, ctx.tenantId, member.id, body);
-      await audit(tx, ctx.actor, { tenantId: ctx.tenantId, action: 'member.invited', resource: 'memberships', resourceId: member.id, data: { role: body.role } });
-      return member.id;
+      await audit(tx, ctx.actor, {
+        tenantId: ctx.tenantId, action: 'member.created', resource: 'memberships', resourceId: member.id, data: { role: body.role, newAccount: account.created },
+      });
+      return { id: member.id, newAccount: account.created };
     });
-    const token = await issueStaffToken(this.db, staff.id, 'invite', 72, ctx.tenantId);
-    await this.messenger.send({ channel: 'email', to: body.email, purpose: 'invite', link: `${this.env.ADMIN_URL}/convite#${token}` });
-    return { id };
   }
 
   @Staff('members.manage') @Doc('Alterar perfil, unidades, permissões ou situação', { body: memberUpdate })
@@ -91,7 +115,7 @@ export class MembersController {
       if (!member) throw notFound('Colaborador');
       if (member.role === 'owner' && ctx.role !== 'owner') throw forbidden('Somente um proprietário pode alterar outro proprietário.');
       if (member.id === ctx.membershipId) throw conflict('SELF_UPDATE', 'Peça a outro responsável para alterar o seu acesso.');
-      if (member.status === 'invited' && body.status === 'active') throw conflict('INVITE_PENDING', 'O convite ainda não foi aceito.');
+      if (member.status === 'invited' && body.status === 'active') throw conflict('MEMBER_PENDING', 'Este cadastro não foi concluído. Cadastre a pessoa de novo com o mesmo e-mail.');
       if (member.status === 'disabled' && body.status === 'active') await assertRoom(tx, ctx.tenantId, 'members');
       await this.assertCanGrant(tx, ctx, body);
       await tx.memberships.update({ where: { id }, data: { role: body.role, all_units: body.allUnits, status: body.status } });

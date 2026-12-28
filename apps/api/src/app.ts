@@ -12,6 +12,7 @@ import type { NextFunction, Response } from 'express';
 import helmet from 'helmet';
 import { type Logger, pino } from 'pino';
 import { AccessGuard, type ClubRequest, Sessions } from './access.ts';
+import { SmtpMessenger } from './email.ts';
 import { DevController, DevMessenger, FilesController, LocalStorage, Messenger, Storage } from './adapters.ts';
 import { AutomationsController } from './automations.ts';
 import { AttendanceController, AttendanceService } from './attendance.ts';
@@ -88,7 +89,7 @@ export async function createApp(env: Env) {
       { provide: Db, useFactory: () => new Db(env.DATABASE_URL) },
       { provide: CHANNEL, useValue: channelFrom(env) },
       { provide: WALLETS, useValue: wallets },
-      { provide: Messenger, useClass: DevMessenger },
+      { provide: Messenger, useFactory: () => (env.EMAIL_PROVIDER === 'smtp' ? new SmtpMessenger(env) : new DevMessenger()) },
       { provide: Storage, useClass: LocalStorage },
       { provide: APP_GUARD, useExisting: AccessGuard },
     ],

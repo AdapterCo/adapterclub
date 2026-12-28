@@ -6,7 +6,7 @@ Situação em 27/12/2026: o sistema está pronto para staging. **Não está pron
 
 Depende do proprietário:
 
-- [ ] Provedor de e-mail, para convites de equipe e recuperação de senha. Sem ele a produção não inicia.
+- [ ] Um e-mail real de recuperação de senha entregue pelo [SMTP](../integrations/README.md#e-mail-por-smtp). Sem SMTP a produção não inicia.
 - [ ] Revisão jurídica dos termos, do aviso de privacidade, dos prazos de retenção e do cashback. Ver [dados pessoais](../security/lgpd.md).
 - [ ] Revisão contábil do cashback.
 - [ ] Certificado de `club.adapterco.com.br` na VPS. O DNS já aponta para o Cloudflare.
@@ -21,7 +21,7 @@ Pode ficar para depois do piloto, com o recurso desligado: WhatsApp, Apple Walle
 1. Coloque o projeto em um repositório Git privado e confirme que o CI passa inteiro.
 2. Confirme que o CI passou e publicou as imagens.
 3. Siga o [deploy na VPS](../operations/README.md#deploy-na-vps-com-traefik), em `club.adapterco.com.br`. Use só dados fictícios.
-4. Mantenha `OTP_PROVIDER=off` e `EMAIL_PROVIDER=dev`. Os links enviados por e-mail aparecem em `/plataforma/operacao`, só para a administração.
+4. Mantenha `OTP_PROVIDER=off`. Com `EMAIL_PROVIDER=dev`, o link de recuperação aparece em `/plataforma/operacao`, só para a administração. Com `smtp`, ele vai para o e-mail da pessoa.
 5. Cadastre-se no painel, rode `platform:admin` e ligue a verificação em duas etapas.
 6. Confira o IP: erre a senha de dois aparelhos em redes diferentes e veja se os limites são separados. Se não forem, o Traefik não está vendo o IP do Cloudflare; confira a [ADR 0009](../adr/0009-traefik-dominio-unico.md).
 7. Rode a cópia de segurança e o ensaio de restauração.

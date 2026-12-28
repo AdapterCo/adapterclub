@@ -51,7 +51,7 @@ Prazos técnicos provisórios, a confirmar com o jurídico:
 |---|---|
 | Limites de tentativa | ao vencer |
 | Códigos OTP, de identificação e pedidos de novo aparelho | 1 dia após vencer |
-| Sessões, convites, links de senha | 30 dias após vencer |
+| Sessões e links de senha | 30 dias após vencer |
 | Chaves de idempotência e eventos entregues | 30 dias |
 | Arquivos exportados | 24 horas |
 | Identificadores de webhooks recebidos | 30 dias |
@@ -70,7 +70,7 @@ Integrações recebem o primeiro nome, os saldos e o código interno do cliente.
 
 ## Pendências
 
-- Confirmação do e-mail no cadastro do dono, que depende de provedor real.
+- Confirmação do e-mail no cadastro. Por isso, conta que já existe só entra em outra equipe com a senha atual dela ([ADR 0012](../adr/0012-equipe-sem-convite.md)).
 - Textos legais definitivos; os atuais são modelos.
 - Primeira execução do CI, com varredura de dependências e imagens.
 - Teste de invasão por terceiros antes de abrir para muitas empresas.

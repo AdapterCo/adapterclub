@@ -189,20 +189,33 @@ test('cliente controla o consentimento e registra pedido de privacidade', async 
   await expect(customer.getByText('Pedido registrado.')).toBeVisible();
 });
 
-test('atendente convidado só vê e faz o que o perfil permite', async ({ browser }) => {
+test('atendente cadastrado só vê e faz o que o perfil permite', async ({ browser }) => {
   await owner.goto(`${ADMIN}/equipe`);
-  await owner.getByRole('button', { name: 'Convidar pessoa' }).click();
-  await owner.getByLabel('E-mail').fill('atendente@exemplo.test');
+  await owner.getByRole('button', { name: 'Cadastrar pessoa' }).click();
+  const form = owner.getByRole('dialog');
+  await form.getByLabel('Nome').fill('Atendente Fictício');
+  await form.getByLabel('E-mail').fill('atendente@exemplo.test');
+  await form.getByLabel('Senha inicial').fill(PASSWORD);
   await owner.getByLabel('Centro').check();
-  await audit(owner, 'painel-convite');
-  await owner.getByRole('button', { name: 'Enviar convite' }).click();
-  await expect(owner.getByText('Convite enviado por e-mail.')).toBeVisible();
+  await audit(owner, 'painel-cadastro-equipe');
+  await form.getByRole('button', { name: 'Cadastrar pessoa' }).click();
+  await expect(owner.getByText('Pessoa cadastrada. Ela já pode entrar')).toBeVisible();
 
   const attendant = await mobile(browser);
+  // Troca a senha inicial pelo e-mail e entra com a nova.
+  await attendant.goto(`${ADMIN}/recuperar-senha`);
+  await attendant.getByLabel('E-mail da conta').fill('atendente@exemplo.test');
+  await attendant.getByRole('button', { name: 'Enviar link' }).click();
+  await expect(attendant.getByRole('heading', { name: 'Confira seu e-mail' })).toBeVisible();
+  await expect.poll(async () => (await lastMessage('atendente@exemplo.test'))?.link).toContain('/redefinir-senha#');
   await attendant.goto((await lastMessage('atendente@exemplo.test')).link);
-  await attendant.getByLabel('Seu nome').fill('Atendente Fictício');
-  await attendant.getByLabel('Senha').fill(PASSWORD);
-  await attendant.getByRole('button', { name: 'Entrar na equipe' }).click();
+  await attendant.getByLabel('Nova senha').fill('senha-trocada-456');
+  await attendant.getByRole('button', { name: 'Salvar' }).click();
+  await expect(attendant.getByLabel('Nova senha')).toBeHidden();
+  await attendant.goto(`${ADMIN}/entrar`);
+  await attendant.getByLabel('E-mail').fill('atendente@exemplo.test');
+  await attendant.getByLabel('Senha', { exact: true }).fill('senha-trocada-456');
+  await attendant.getByRole('button', { name: 'Entrar', exact: true }).click();
   await attendant.getByRole('button', { name: 'Menu' }).click();
   await expect(attendant.getByRole('link', { name: 'Atendimento' })).toBeVisible();
   await expect(attendant.getByRole('link', { name: 'Equipe' })).toHaveCount(0);

@@ -1,6 +1,7 @@
 'use client';
 import type { CardDetail, HistoryItem, OwnMessage, OwnPrivacyRequest, Page } from '@club/contracts';
 import { Badge, Button, Checkbox, Dialog, Failure, Loading, Notice, QrImage, SelectField, StampCard, TextArea } from '@club/ui';
+import { BrandTop, brandTheme, Gift, Ticket } from '@club/ui/brand';
 import { api, formatDate, formatDateTime, useAction, useApi } from '@club/ui/client';
 import { formatMovement } from '@club/ui/money';
 import Link from 'next/link';
@@ -53,9 +54,9 @@ function History({ id }: { id: string }) {
     <>
       <ul>
         {items.map((h) => (
-          <li key={h.id} className="border-b border-line py-2">
-            {h.label}{h.quantity !== null && <strong> ({formatMovement(h)})</strong>}
-            <span className="block text-sm text-muted">{h.unit && `${h.unit}, `}{formatDateTime(h.at)}</span>
+          <li key={h.id} className="flex items-baseline justify-between gap-4 border-b border-line py-3">
+            <span>{h.label}<span className="block text-sm text-muted">{h.unit && `${h.unit}, `}{formatDateTime(h.at)}</span></span>
+            {h.quantity !== null && <strong className="shrink-0 tabular-nums">{formatMovement(h)}</strong>}
           </li>
         ))}
       </ul>
@@ -88,6 +89,7 @@ function Privacy({ card }: { card: CardDetail }) {
             onChange={(e) => save({ operational: e.target.checked })} />
         </div>
       )}
+      <div className="folds">
       <details>
         <summary className="min-h-11 py-2 font-medium">Mensagens que recebi</summary>
         <Failure error={messages.error} />
@@ -111,6 +113,7 @@ function Privacy({ card }: { card: CardDetail }) {
           <Button type="submit" tone="secondary" busy={request.busy}>Enviar pedido</Button>
         </form>
       </details>
+      </div>
       <Failure error={requests.error} />
       {requests.data && requests.data.length > 0 && (
         <div>
@@ -147,15 +150,24 @@ export default function CardPage({ params }: { params: Promise<{ id: string }> }
   const ready = card.grants.filter((g) => g.status === 'available' || g.status === 'reserved');
   const past = card.grants.filter((g) => g.status !== 'available' && g.status !== 'reserved');
   return (
-    <div className="grid gap-8">
-      <div className="flex items-center justify-between gap-3">
-        <h1 className="text-2xl">Olá, {card.name.split(' ')[0]}</h1>
-        <Link href="/cartoes" className="inline-flex min-h-11 items-center underline underline-offset-4">Meus cartões</Link>
+    <div style={brandTheme(branding.primaryColor)}>
+      <BrandTop color={branding.primaryColor}>
+      <div className="flex items-start justify-between gap-3">
+        <div className="flex min-w-0 items-center gap-3">
+          {branding.logoUrl && <img src={branding.logoUrl} alt="" className="size-12 shrink-0 rounded-lg bg-white object-contain" />}
+          <div className="min-w-0">
+            <h1>Olá, {card.name.split(' ')[0]}</h1>
+            <p className="truncate font-medium">{name}</p>
+          </div>
+        </div>
+        <Link href="/cartoes" className="inline-flex min-h-11 shrink-0 items-center underline underline-offset-4">Meus cartões</Link>
       </div>
+      </BrandTop>
+      <div className="relative -mt-18 grid gap-10">
       <Failure error={error} retry={reload} />
       <div className="grid gap-4">
         {card.programs.map((p) => (
-          <StampCard key={p.id} establishment={name} programName={p.name} rewardName={p.reward.name} logoUrl={branding.logoUrl} primaryColor={branding.primaryColor} secondaryColor={branding.secondaryColor} target={p.target} progress={p.progress}
+          <StampCard key={p.id} plain establishment={name} programName={p.name} rewardName={p.reward.name} logoUrl={branding.logoUrl} primaryColor={branding.primaryColor} secondaryColor={branding.secondaryColor} target={p.target} progress={p.progress}
             footer={p.cycleExpiresAt ? `Este cartão vence em ${formatDate(p.cycleExpiresAt)}` : undefined} />
         ))}
         <Balances card={card} />
@@ -168,11 +180,11 @@ export default function CardPage({ params }: { params: Promise<{ id: string }> }
           <h2 className="mb-3">Suas recompensas</h2>
           <ul className="grid gap-3">
             {ready.map((g) => (
-              <li key={g.id} className="rounded-xl border-2 border-dashed border-ink bg-warn-soft p-4">
-                <strong className="block font-display text-lg">{g.rewardName}</strong>
+              <li key={g.id}><Ticket color={branding.secondaryColor} stub={<Gift className="size-8" />}>
+                <strong className="block font-display text-xl">{g.rewardName}</strong>
                 <span className="block text-sm">{g.expiresAt ? `Vale até ${formatDate(g.expiresAt)}` : 'Sem vencimento'}{g.status === 'reserved' && '. Resgate em andamento'}</span>
                 {g.terms && <span className="mt-1 block text-sm">{g.terms}</span>}
-              </li>
+              </Ticket></li>
             ))}
           </ul>
           <p className="mt-2 text-muted">Para usar, mostre seu código no atendimento.</p>
@@ -187,11 +199,12 @@ export default function CardPage({ params }: { params: Promise<{ id: string }> }
         <History key={JSON.stringify([card.programs.map((p) => p.progress), card.balances.map((b) => [b.available, b.pending]), ready.length])} id={id} />
         {past.length > 0 && <ul className="mt-4 grid gap-2">{past.map((g) => <li key={g.id}>{g.rewardName} <Badge>{PAST[g.status as keyof typeof PAST]}</Badge></li>)}</ul>}
       </section>
-      {[...card.programs, ...card.balances].map((p) => (
+      {card.programs.length + card.balances.length > 0 && <div className="folds">{[...card.programs, ...card.balances].map((p) => (
         <details key={p.id}><summary className="min-h-11 py-2 font-medium">Regras de {p.name}</summary><ul className="grid list-disc gap-1 pl-5">{p.summary.map((l) => <li key={l}>{l}</li>)}</ul></details>
-      ))}
+      ))}</div>}
       <section><h2 className="mb-3">Preferências e privacidade</h2><Privacy card={card} /></section>
       <Dialog title="Código do cartão" open={identifying} onClose={() => { setIdentifying(false); reload(); }}><Identify id={id} /></Dialog>
+      </div>
     </div>
   );
 }

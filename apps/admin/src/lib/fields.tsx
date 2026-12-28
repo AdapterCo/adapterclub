@@ -19,9 +19,9 @@ export function UnitPicker({ label, value, units, onChange, error }: { label: st
 
 /** Alterna entre partes da mesma tela. */
 export const Views = <K extends string>({ label, views, value, onChange }: { label: string; views: Record<K, string>; value: K; onChange: (v: K) => void }) => (
-  <div className="flex flex-wrap gap-2" role="group" aria-label={label}>
+  <div className="flex flex-wrap gap-x-6 border-line sm:border-b" role="group" aria-label={label}>
     {(Object.keys(views) as K[]).map((v) => (
-      <button key={v} type="button" aria-pressed={value === v} onClick={() => onChange(v)} className={`min-h-11 rounded-lg px-4 font-semibold ${value === v ? 'bg-pad text-white' : 'bg-paper ring-1 ring-inset ring-field hover:bg-pad-soft'}`}>{views[v]}</button>
+      <button key={v} type="button" aria-pressed={value === v} onClick={() => onChange(v)} className={`-mb-px min-h-11 border-b-3 font-semibold ${value === v ? 'border-pad text-pad' : 'border-transparent text-muted hover:text-ink'}`}>{views[v]}</button>
     ))}
   </div>
 );

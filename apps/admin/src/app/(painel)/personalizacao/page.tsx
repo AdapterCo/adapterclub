@@ -1,6 +1,7 @@
 'use client';
 import type { Branding, Program } from '@club/contracts';
 import { Button, Failure, Loading, Notice, PageHeader, Panel, StampCard, TextArea, TextField } from '@club/ui';
+import { BrandIntro } from '@club/ui/brand';
 import { api, useAction, useApi } from '@club/ui/client';
 import { useState } from 'react';
 import { Denied, useSession } from '@/lib/session';
@@ -59,9 +60,10 @@ function Editor({ initial, isDraft, program }: { initial: Branding; isDraft: boo
       </Panel>
       <div className="grid gap-4 lg:sticky lg:top-8">
         <h2>Como o cliente vê</h2>
-        <p className="font-display text-2xl font-bold break-words">{form.headline}</p>
-        {form.description && <p>{form.description}</p>}
-        <StampCard establishment={active.tenantName} programName={program?.name ?? 'Seu programa'} rewardName={(program?.published ?? program?.draft)?.rewardName ?? 'Sua recompensa'} logoUrl={form.logoUrl} primaryColor={form.primaryColor} secondaryColor={form.secondaryColor} target={target} progress={Math.min(3, target - 1)} />
+        <div className="overflow-hidden rounded-2xl bg-wash px-4 pt-6 pb-4 ring-1 ring-line">
+          <BrandIntro preview name={active.tenantName} branding={form} />
+          <div className="relative -mt-18"><StampCard plain establishment={active.tenantName} programName={program?.name ?? 'Seu programa'} rewardName={(program?.published ?? program?.draft)?.rewardName ?? 'Sua recompensa'} logoUrl={form.logoUrl} primaryColor={form.primaryColor} secondaryColor={form.secondaryColor} target={target} progress={Math.min(3, target - 1)} /></div>
+        </div>
         <details><summary className="min-h-11 py-2 font-medium">Termos do programa</summary><p className="whitespace-pre-line">{form.terms}</p></details>
         <details><summary className="min-h-11 py-2 font-medium">Aviso de privacidade</summary><p className="whitespace-pre-line">{form.privacyNotice}</p></details>
       </div>

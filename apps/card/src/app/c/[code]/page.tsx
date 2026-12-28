@@ -1,5 +1,6 @@
 import type { Establishment } from '@club/contracts';
 import { StampCard } from '@club/ui';
+import { BrandIntro, brandTheme } from '@club/ui/brand';
 import type { Metadata } from 'next';
 import { cache } from 'react';
 import { Entry } from './entry';
@@ -39,14 +40,12 @@ export default async function EstablishmentPage({ params }: Props) {
   const { data } = result;
   const { branding, programs, benefits } = data;
   return (
-    <div className="grid gap-7">
-      <div>
-        <h1 className="break-words text-3xl">{branding.headline}</h1>
-        {branding.description && <p className="mt-2 text-lg">{branding.description}</p>}
-      </div>
+    <div style={brandTheme(branding.primaryColor)}>
+      <BrandIntro name={data.name} branding={branding} />
+      <div className="relative -mt-18 grid gap-7">
       {programs.map((p) => (
         <section key={p.id} aria-label={p.name} className="grid gap-3">
-          <StampCard establishment={data.name} programName={p.name} rewardName={p.reward.name} logoUrl={branding.logoUrl} primaryColor={branding.primaryColor} secondaryColor={branding.secondaryColor} target={p.target} progress={0} />
+          <StampCard plain establishment={data.name} programName={p.name} rewardName={p.reward.name} logoUrl={branding.logoUrl} primaryColor={branding.primaryColor} secondaryColor={branding.secondaryColor} target={p.target} progress={0} />
           <details>
             <summary className="min-h-11 py-2 font-medium">Como funciona</summary>
             <ul className="grid list-disc gap-1 pl-5">{p.summary.map((l) => <li key={l}>{l}</li>)}</ul>
@@ -55,7 +54,7 @@ export default async function EstablishmentPage({ params }: Props) {
         </section>
       ))}
       {benefits.map((b) => (
-        <section key={b.id} className="rounded-xl border-l-8 border-gold bg-paper p-5 ring-1 ring-line">
+        <section key={b.id} className="rounded-2xl bg-paper p-5 ring-1 ring-line">
           <h2>{b.name}</h2>
           <p className="text-lg">{b.summary[0]}</p>
           <details>
@@ -72,6 +71,7 @@ export default async function EstablishmentPage({ params }: Props) {
         </details>
       )}
       <Entry establishment={data} />
+      </div>
     </div>
   );
 }

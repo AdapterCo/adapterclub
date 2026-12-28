@@ -378,6 +378,17 @@ A pedido do proprietário, a equipe registra o que o cliente consumiu. Ver a [AD
 
 A pedido do proprietário, a equipe é cadastrada direto, e o e-mail só recupera senha. Ver a [ADR 0012](adr/0012-equipe-sem-convite.md). Sem migration. Dependência nova: `nodemailer` 10.6.7; a série 11 tinha poucos dias. Testes em `auth.test.ts`, `email.test.ts` (servidor SMTP falso, com STARTTLS) e na jornada principal. Verificação local: lint, tipos, build, 295 testes (1 pulado por falta de Redis), 44 jornadas no Chromium e dados de exemplo em banco vazio. Nenhum e-mail real foi enviado.
 
+### Nova aparência, em 28/12/2026
+
+A pedido do proprietário, as telas foram redesenhadas, sem mudar regras, API ou banco e sem dependência nova.
+
+- **Cartão do cliente:** a cor da loja assina a faixa do topo, os botões e as marcações (`packages/ui/src/brand.tsx`). Cor clara demais para texto branco usa a tinta padrão; há teste de contraste em `brand.test.ts`. Recompensas e cupons viraram vales, e regras e privacidade ficaram em listas de abrir.
+- **Painel:** menu claro e em grupos, que rola até a página atual. A visão geral abre com faturamento, visitas e clientes ativos; os demais números viraram lista.
+- **Atendimento:** total e botões ficam à vista enquanto a janela rola. No celular, as janelas abrem na parte de baixo da tela.
+- **Personalização:** a prévia usa a mesma peça da página de entrada.
+
+Verificação local: lint, tipos, build, 297 testes (1 pulado por falta de Redis) e 44 jornadas no Chromium, com WCAG e largura de 320 px. Firefox, WebKit e o ensaio do deploy só rodam no CI.
+
 ### Não executado
 
 - NFC, câmera, Safari e leitores de tela em aparelhos reais.

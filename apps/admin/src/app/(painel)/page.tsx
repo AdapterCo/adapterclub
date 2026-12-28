@@ -45,14 +45,27 @@ function Setup() {
 
 const percent = (part: number, total: number) => (total ? `${Math.round((part / total) * 100)}%` : null);
 
-function Indicator({ label, value, previous, note }: { label: string; value: string | null; previous?: number | string; note: string }) {
+type IndicatorProps = { label: string; value: string | null; previous?: number | string; note: string };
+/** Os três números que abrem o relatório. */
+function Headline({ label, value, previous, note }: IndicatorProps) {
   return (
-    <div className="border-l-4 border-pad-soft pl-4">
+    <div>
       <dt className="font-medium">{label}</dt>
       <dd>
-        <span className="block font-display text-3xl font-bold">{value ?? <span className="text-xl text-muted">Sem dados</span>}</span>
+        <span className="block font-display text-4xl font-bold tracking-tight tabular-nums xl:text-5xl">{value ?? 'Sem dados'}</span>
+        {previous !== undefined && <span className="mt-1 block font-medium">Período anterior: {previous}</span>}
         <span className="block text-sm text-muted">{note}</span>
-        {previous !== undefined && <span className="block text-sm text-muted">Período anterior: {previous}</span>}
+      </dd>
+    </div>
+  );
+}
+function Indicator({ label, value, previous, note }: IndicatorProps) {
+  return (
+    <div className="flex items-baseline justify-between gap-4 border-t border-line py-3">
+      <dt><span className="font-medium">{label}</span><span className="block text-sm text-muted">{note}</span></dt>
+      <dd className="shrink-0 text-right">
+        <span className={value === null ? 'text-muted' : 'font-display text-xl font-bold tabular-nums'}>{value ?? 'Sem dados'}</span>
+        {previous !== undefined && <span className="block text-sm text-muted">antes: {previous}</span>}
       </dd>
     </div>
   );
@@ -67,7 +80,7 @@ function DailyChart({ daily }: { daily: Overview['daily'] }) {
     <figure>
       <svg viewBox={`0 0 ${daily.length * 10} 100`} preserveAspectRatio="none" className="h-40 w-full" role="img" aria-label={`Visitas por dia, máximo de ${max}. Valores na tabela abaixo.`}>
         {daily.map((d, i) => (
-          <rect key={d.day} x={i * 10 + 1} width="8" y={100 - (d.visits / max) * 100} height={(d.visits / max) * 100} fill="#3b2a8c"><title>{`${short(d.day)}: ${d.visits}`}</title></rect>
+          <rect key={d.day} x={i * 10 + 1} width="8" y={100 - (d.visits / max) * 100} height={(d.visits / max) * 100} fill="var(--color-pad)"><title>{`${short(d.day)}: ${d.visits}`}</title></rect>
         ))}
       </svg>
       <figcaption className="mt-1 flex justify-between border-t border-line pt-1 text-sm text-muted"><span>{short(daily[0]!.day)}</span><span>máximo: {max} por dia</span><span>{short(daily.at(-1)!.day)}</span></figcaption>
@@ -83,12 +96,18 @@ function DailyChart({ daily }: { daily: Overview['daily'] }) {
   );
 }
 
-function Numbers({ n, p, filtered }: { n: OverviewNumbers; p: OverviewNumbers; filtered: boolean }) {
+type NumbersProps = { n: OverviewNumbers; p: OverviewNumbers };
+const Headlines = ({ n, p }: NumbersProps) => (
+  <dl className="grid gap-x-8 gap-y-6 sm:grid-cols-3">
+    <Headline label="Faturamento registrado" value={formatCents(n.salesCents - n.refundsCents)} previous={formatCents(p.salesCents - p.refundsCents)} note={n.refundsCents ? `Já sem ${formatCents(n.refundsCents)} em estornos` : 'Compras confirmadas, sem descontos nem cashback'} />
+    <Headline label="Visitas" value={String(n.visits)} previous={p.visits} note="Confirmadas pela equipe" />
+    <Headline label="Clientes ativos" value={String(n.activeCustomers)} previous={p.activeCustomers} note="Com ao menos 1 visita ou compra" />
+  </dl>
+);
+
+function Numbers({ n, p, filtered }: NumbersProps & { filtered: boolean }) {
   return (
-    <dl className="grid gap-x-6 gap-y-7 sm:grid-cols-2 xl:grid-cols-3">
-      <Indicator label="Visitas" value={String(n.visits)} previous={p.visits} note="Confirmadas pela equipe" />
-      <Indicator label="Clientes ativos" value={String(n.activeCustomers)} previous={p.activeCustomers} note="Com ao menos 1 visita ou compra" />
-      <Indicator label="Faturamento registrado" value={formatCents(n.salesCents - n.refundsCents)} previous={formatCents(p.salesCents - p.refundsCents)} note={n.refundsCents ? `Já sem ${formatCents(n.refundsCents)} em estornos` : 'Compras confirmadas, sem descontos nem cashback'} />
+    <dl className="grid gap-x-10 border-b border-line md:grid-cols-2">
       <Indicator label="Compras" value={String(n.purchases)} previous={p.purchases} note="Registradas no atendimento" />
       <Indicator label="Ticket médio" value={n.purchases ? formatCents(Math.round(n.salesCents / n.purchases)) : null} note="Valor pago por compra, antes de estornos" />
       <Indicator label="Recorrência" value={percent(n.recurringCustomers, n.activeCustomers)} note={`${n.recurringCustomers} de ${n.activeCustomers} ativos voltaram no período`} />
@@ -120,9 +139,10 @@ function Report() {
       {!data && !error && <Loading />}
       {data && (
         <div className="grid gap-8">
-          <Numbers n={data.current} p={data.previous} filtered={Boolean(unitId) || !active.allUnits} />
+          <Headlines n={data.current} p={data.previous} />
           <div><h3 className="mb-3">Visitas por dia</h3><DailyChart daily={data.daily} /></div>
-          <Notice>O faturamento soma só as compras registradas no atendimento. Visitas sem compra não entram no valor.</Notice>
+          <Numbers n={data.current} p={data.previous} filtered={Boolean(unitId) || !active.allUnits} />
+          <p className="max-w-prose text-sm text-muted">O faturamento soma só as compras registradas no atendimento. Visitas sem compra não entram no valor.</p>
         </div>
       )}
     </Panel>

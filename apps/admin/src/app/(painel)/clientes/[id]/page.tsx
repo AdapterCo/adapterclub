@@ -25,9 +25,9 @@ function History({ id, version }: { id: string; version: number }) {
     <>
       <ul>
         {items.map((h) => (
-          <li key={h.id} className="flex flex-wrap justify-between gap-2 border-b border-line py-2">
-            <span>{h.label}{h.quantity !== null && <strong> ({formatMovement(h)})</strong>}</span>
-            <span className="text-sm text-muted">{h.unit && `${h.unit}, `}{formatDateTime(h.at, active.timezone)}</span>
+          <li key={h.id} className="flex flex-wrap items-baseline justify-between gap-2 border-b border-line py-2">
+            <span>{h.label}<span className="block text-sm text-muted">{h.unit && `${h.unit}, `}{formatDateTime(h.at, active.timezone)}</span></span>
+            {h.quantity !== null && <strong className="tabular-nums">{formatMovement(h)}</strong>}
           </li>
         ))}
       </ul>

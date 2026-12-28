@@ -48,9 +48,9 @@ export function HundredthsField({ label, value, onChange, hint, error, placehold
 export function BalanceCard({ balance: b, timezone }: { balance: ValueBalance; timezone?: string }) {
   const value = (n: number) => formatValue(b.type, n);
   return (
-    <div className="rounded-xl border-l-8 border-gold bg-paper p-5 ring-1 ring-line">
+    <div className="rounded-2xl bg-paper p-5 ring-1 ring-line">
       <h3>{b.name}</h3>
-      <p className="font-display text-3xl font-bold">{value(b.available)}</p>
+      <p className="font-display text-4xl font-bold tracking-tight text-pad tabular-nums">{value(b.available)}</p>
       <ul className="mt-1 grid gap-0.5 text-sm text-muted">
         {!b.live && <li>Programa pausado. O saldo continua seu.</li>}
         {b.pending > 0 && <li>{value(b.pending)} a liberar</li>}

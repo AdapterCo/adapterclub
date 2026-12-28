@@ -38,20 +38,19 @@ export function ItemPicker({ items, cart, onChange, errorAt }: { items: CatalogI
         <ul aria-label="Neste atendimento" className="divide-y divide-line border-y border-line">
           {cart.map((l, n) => (
             <li key={l.item.id} className="grid gap-2 py-3">
-              <div className="flex items-center justify-between gap-3">
-                <strong>{l.item.name}</strong>
-                <span className="flex items-center gap-2">
+              <p className="flex items-baseline justify-between gap-3"><strong>{l.item.name}</strong><span className="tabular-nums">{formatCents(l.quantity * (l.unitCents || 0))}</span></p>
+              <div className="grid grid-cols-[minmax(0,1fr)_auto] items-end gap-3">
+                <HundredthsField label={`Preço de ${l.item.name}, em reais`} value={l.unitCents} onChange={(unitCents) => change(l.item.id, { unitCents })} error={errorAt(n)} />
+                <span className="flex items-center gap-1">
                   <Button tone="secondary" aria-label={`Tirar um ${l.item.name}`} onClick={() => change(l.item.id, { quantity: l.quantity - 1 })}>−</Button>
-                  <span className="min-w-6 text-center font-semibold tabular-nums">{l.quantity}</span>
+                  <span className="min-w-7 text-center font-semibold tabular-nums">{l.quantity}</span>
                   <Button tone="secondary" aria-label={`Mais um ${l.item.name}`} onClick={() => change(l.item.id, { quantity: l.quantity + 1 })}>+</Button>
                 </span>
               </div>
-              <HundredthsField label={`Preço de ${l.item.name}, em reais`} value={l.unitCents} onChange={(unitCents) => change(l.item.id, { unitCents })} error={errorAt(n)} />
             </li>
           ))}
         </ul>
       )}
-      <p className="flex justify-between font-display text-xl font-bold" aria-live="polite"><span>Total</span><span>{formatCents(cartTotal(cart))}</span></p>
     </div>
   );
 }

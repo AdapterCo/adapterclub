@@ -109,7 +109,7 @@ export function Dialog({ title, open, onClose, children }: { title: string; open
     if (!open && el?.open) el.close();
   }, [open]);
   return (
-    <dialog ref={ref} aria-labelledby={id} onClose={onClose} className="m-auto w-[min(32rem,calc(100vw-2rem))] rounded-2xl bg-paper p-6 text-ink backdrop:bg-ink/60">
+    <dialog ref={ref} aria-labelledby={id} onClose={onClose} className="m-auto w-[min(32rem,calc(100vw-2rem))] scroll-pb-28 rounded-2xl bg-paper p-6 text-ink has-data-actions:pb-0 backdrop:bg-ink/60 max-sm:mb-0 max-sm:w-full max-sm:max-w-full max-sm:rounded-b-none">
       {open && (
         <>
           <div className="mb-4 flex items-start justify-between gap-4">
@@ -122,6 +122,11 @@ export function Dialog({ title, open, onClose, children }: { title: string; open
     </dialog>
   );
 }
+
+/** Rodapé da janela: fica à vista enquanto o conteúdo rola. */
+export const DialogActions = ({ children }: { children: ReactNode }) => (
+  <div data-actions className="sticky bottom-0 -mx-6 grid gap-3 border-t border-line bg-paper px-6 py-4">{children}</div>
+);
 
 /** SVG gerado pela API a partir de URL ou código, nunca de texto do usuário. */
 export const QrImage = ({ svg, label }: { svg: string; label: string }) => (

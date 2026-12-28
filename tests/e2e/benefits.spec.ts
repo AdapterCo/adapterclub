@@ -116,7 +116,7 @@ test('compra de R$ 100,00 gera 100 pontos e R$ 5,00 no cartão do cliente', asyn
   await expect(balances.getByText('R$ 5,00', { exact: true })).toBeVisible();
   await expect(customer.getByText('BEMVINDO')).toBeVisible();
   await expect(customer.getByText('Você já pode trocar')).toBeVisible();
-  await expect(customer.getByText('Compra confirmada (R$ 100,00)')).toBeVisible();
+  await expect(customer.getByRole('listitem').filter({ hasText: 'Compra confirmada' })).toContainText('R$ 100,00');
   await audit(customer, 'cliente-cartao-pontos');
 });
 
@@ -210,7 +210,7 @@ test('serviços da lista: um atendimento registra itens, valor e aparece no rela
   await expect(owner.getByRole('row', { name: /Bolo do dia.*R\$ 10,00/ })).toBeVisible();
   await audit(owner, 'painel-relatorio-itens');
   await customer.reload();
-  await expect(customer.getByText('Compra confirmada: Café coado, Bolo do dia (R$ 18,00)')).toBeVisible();
+  await expect(customer.getByRole('listitem').filter({ hasText: 'Compra confirmada: Café coado, Bolo do dia' })).toContainText('R$ 18,00');
   await owner.goto(`${ADMIN}/clientes`);
   await owner.getByRole('link', { name: 'Bia Fictícia' }).click();
   await owner.getByRole('button', { name: 'Benefícios' }).click();

@@ -1,6 +1,6 @@
 'use client';
 import { type AttendanceCustomer, type CatalogItem, formatCents, inScope, type PurchaseConfirmed, type PurchaseView } from '@club/contracts';
-import { Button, Checkbox, Dialog, Failure, Loading, Notice, SelectField, TextField } from '@club/ui';
+import { Button, Checkbox, Dialog, DialogActions, Failure, Loading, Notice, SelectField, TextField } from '@club/ui';
 import { api, formatDate, useAction, useApi, useIdempotencyKey } from '@club/ui/client';
 import { formatValue, HundredthsField } from '@club/ui/money';
 import Link from 'next/link';
@@ -144,10 +144,13 @@ export function PurchaseDialog({ customer, unitId, unitName, visited, again, onD
             )}
             {customer.programs.length > 0 && <Checkbox label="Dar o carimbo da visita" checked={visit} onChange={(e) => setStamp(e.target.checked)} hint={visited ? 'O carimbo deste atendimento já foi dado.' : 'Desligue se o cliente já recebeu o carimbo desta visita.'} />}
             <Failure error={action.error} />
-            <div className="flex flex-wrap justify-end gap-3">
-              <Button tone="secondary" disabled={action.busy} onClick={close}>Cancelar</Button>
-              <Button type="submit" busy={action.busy} disabled={invalid}>Revisar compra</Button>
-            </div>
+            <DialogActions>
+              {byItems && <p className="flex justify-between font-display text-2xl font-bold" aria-live="polite"><span>Total</span><span className="tabular-nums">{formatCents(gross || 0)}</span></p>}
+              <div className="grid grid-cols-[auto_1fr] gap-3">
+                <Button tone="secondary" disabled={action.busy} onClick={close}>Cancelar</Button>
+                <Button type="submit" busy={action.busy} disabled={invalid}>Revisar compra</Button>
+              </div>
+            </DialogActions>
           </form>
         ) : (
           <div className="grid gap-4">
@@ -161,10 +164,12 @@ export function PurchaseDialog({ customer, unitId, unitName, visited, again, onD
             {purchase.requiresCode && <TextField label="Código do cartão do cliente" value={code} onChange={(e) => setCode(e.target.value)} autoComplete="off" autoCapitalize="characters" error={action.field('customerCode')} hint="O cliente toca em “Mostrar código” no cartão." />}
             <p className="text-muted">Receba o pagamento e confirme em até 10 minutos. O Adapter Club não cobra o cliente por você.</p>
             <Failure error={action.error} />
-            <div className="flex flex-wrap justify-end gap-3">
-              <Button tone="secondary" disabled={action.busy} onClick={() => void release(() => {})}>Corrigir</Button>
-              <Button busy={action.busy} onClick={() => void confirm()}>Confirmar compra paga</Button>
-            </div>
+            <DialogActions>
+              <div className="grid grid-cols-[auto_1fr] gap-3">
+                <Button tone="secondary" disabled={action.busy} onClick={() => void release(() => {})}>Corrigir</Button>
+                <Button busy={action.busy} onClick={() => void confirm()}>Confirmar compra paga</Button>
+              </div>
+            </DialogActions>
           </div>
         )}
       </Dialog>

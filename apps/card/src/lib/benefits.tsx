@@ -1,5 +1,6 @@
 'use client';
 import type { CardDetail } from '@club/contracts';
+import { Ticket } from '@club/ui/brand';
 import { BalanceCard, formatPoints } from '@club/ui/money';
 
 const day = (value: string) => value.split('-').reverse().join('/');
@@ -16,17 +17,17 @@ export function Coupons({ card }: { card: CardDetail }) {
       <h2 className="mb-3">Seus cupons</h2>
       <ul className="grid gap-3">
         {card.coupons.map((c) => (
-          <li key={c.id} className="rounded-xl border-2 border-dashed border-ink bg-paper p-4">
-            <strong className="block font-display text-lg">{c.description}</strong>
+          <li key={c.id}><Ticket>
+            <strong className="block font-display text-xl">{c.description}</strong>
             <span className="block">{c.name}{c.endsOn && `, até ${day(c.endsOn)}`}</span>
             <span className="mt-2 block text-sm text-muted">Diga este código no atendimento:</span>
-            <span className="block font-display text-2xl font-bold tracking-wide">{c.code}</span>
+            <span className="mt-1 block w-fit rounded-lg bg-pad-soft px-3 py-1 font-display text-2xl font-bold tracking-wide">{c.code}</span>
             <details>
               <summary className="min-h-11 py-2 font-medium">Condições</summary>
               <ul className="grid list-disc gap-1 pl-5">{c.summary.map((l) => <li key={l}>{l}</li>)}</ul>
               {c.terms && <p className="mt-2 whitespace-pre-line">{c.terms}</p>}
             </details>
-          </li>
+          </Ticket></li>
         ))}
       </ul>
     </section>

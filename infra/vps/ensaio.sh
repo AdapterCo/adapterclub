@@ -12,7 +12,8 @@ fail() {
   docker logs --tail 40 ensaio-traefik || true
   exit 1
 }
-site() { curl -sk --max-time 20 --resolve "$domain:443:127.0.0.1" "$@"; }
+# Portas próprias: a 443 da máquina do CI às vezes já está ocupada. Endereço, certificado e rotas seguem os reais.
+site() { curl -sk --max-time 20 --connect-to "$domain:443:127.0.0.1:18443" "$@"; }
 neighbor() { docker run --rm --network traefik9 curlimages/curl -s --max-time 5 http://api/ | grep -q 'Name: vizinho'; }
 
 trap 'echo "::error title=Ensaio do deploy::parou na linha $LINENO: $BASH_COMMAND"' ERR
@@ -32,7 +33,7 @@ docker swarm init --advertise-addr 127.0.0.1 >/dev/null
 docker network create --driver overlay --attachable traefik9
 for image in traefik:3.6.7 traefik/whoami curlimages/curl postgres:17-alpine redis:8-alpine; do retry docker pull --quiet "$image"; done
 # O emissor de certificados é falso: o ensaio não pede nada ao Let's Encrypt.
-retry start ensaio-traefik --network traefik9 -p 80:80 -p 443:443 -v /var/run/docker.sock:/var/run/docker.sock:ro \
+retry start ensaio-traefik --network traefik9 -p 18080:80 -p 18443:443 -v /var/run/docker.sock:/var/run/docker.sock:ro \
   traefik:3.6.7 --providers.docker=true --entrypoints.http.address=:80 --entrypoints.https.address=:443 \
   --certificatesresolvers.letsencrypt.acme.httpchallenge.entrypoint=http --certificatesresolvers.letsencrypt.acme.storage=/acme.json \
   --certificatesresolvers.letsencrypt.acme.email=ensaio@exemplo.test --certificatesresolvers.letsencrypt.acme.caserver=https://127.0.0.1:9/nenhum
@@ -68,7 +69,7 @@ for page in /entrar /cartoes; do
   for file in $files; do expect "$file" 200 ''; done
 done
 
-redirect="$(curl -s -o /dev/null -w '%{http_code} %{redirect_url}' --max-time 10 --resolve "$domain:80:127.0.0.1" "http://$domain/c/ABC?ref=1")"
+redirect="$(curl -s -o /dev/null -w '%{http_code} %{redirect_url}' --max-time 10 --connect-to "$domain:80:127.0.0.1:18080" "http://$domain/c/ABC?ref=1")"
 case "$redirect" in "301 https://$domain/c/ABC?ref=1" | "308 https://$domain/c/ABC?ref=1") ;; *) fail "http não redirecionou: $redirect" ;; esac
 
 # Uso em paralelo, para conferir os limites de memória.

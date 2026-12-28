@@ -32,7 +32,7 @@ export default function BillingPage() {
         {data.provider === 'sandbox' && <Notice tone="warn">Cobrança em simulação: nada é cobrado. Nenhum provedor de pagamento foi homologado.</Notice>}
         {data.status === 'overdue' && <Notice tone="warn">O período venceu. {data.graceUntil && `O painel continua completo até ${day(data.graceUntil)} e depois fica só para consulta.`}</Notice>}
         {data.pendingPlan && <Notice>Aguardando a confirmação do plano {data.pendingPlan.name}. Até lá, vale o plano atual.</Notice>}
-        <div className="grid items-start gap-6 lg:grid-cols-2">
+        <div className="grid items-start gap-x-12 gap-y-8 lg:grid-cols-2">
           <Panel title="Plano atual">
             <div className="grid gap-3">
               <p className="flex flex-wrap items-center gap-3 text-xl font-bold">{data.plan.name} <Badge tone={SUBSCRIPTION_TONE[data.status]}>{SUBSCRIPTION_LABEL[data.status]}</Badge></p>

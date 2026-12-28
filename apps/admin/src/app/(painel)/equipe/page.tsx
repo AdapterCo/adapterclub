@@ -80,7 +80,7 @@ export default function TeamPage() {
         {message && <Notice tone="ok">{message}</Notice>}
         {(!members.data || !units.data) && !error && <Loading />}
         {members.data && units.data && (
-          <ul className="divide-y divide-line rounded-xl bg-paper px-5 ring-1 ring-line">
+          <ul className="divide-y divide-line border-y border-line">
             {members.data.map((m) => (
               <li key={m.id} className="flex flex-wrap items-center justify-between gap-4 py-4">
                 <div>

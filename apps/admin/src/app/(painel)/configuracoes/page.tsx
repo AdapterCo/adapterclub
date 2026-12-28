@@ -21,7 +21,7 @@ export default function SettingsPage() {
   return (
     <>
       <PageHeader title="Configurações" />
-      <div className="grid items-start gap-6 lg:grid-cols-2">
+      <div className="grid items-start gap-x-12 gap-y-8 lg:grid-cols-2">
         <Panel title="Dados da empresa">
           <form className="grid gap-4" noValidate onSubmit={(e) => {
             e.preventDefault();

@@ -44,7 +44,7 @@ function Release({ establishment, phone, onBack }: { establishment: Establishmen
       {request && !expired ? (
         <div className="grid gap-4 text-center" aria-live="polite">
           <QrImage svg={request.svg} label="QR Code para a equipe liberar seu cartão" />
-          <p data-testid="device-code" className="font-display text-3xl font-bold tracking-wide">{request.code}</p>
+          <p data-testid="device-code" className="text-4xl font-bold tracking-wide">{request.code}</p>
           <p className="text-muted">Mostre à equipe. O código vale por 10 minutos e seu cartão abre aqui assim que for liberado.</p>
         </div>
       ) : (
@@ -98,7 +98,7 @@ function Join({ establishment, signedIn, phoneCode }: { establishment: Establish
         <Checkbox label={`Quero receber promoções de ${name}`} name="marketing" hint="Opcional. Seus benefícios não dependem disso e você pode mudar quando quiser." />
       </div>
       <Failure error={action.error} />
-      <Button type="submit" busy={action.busy}>Entrar no clube</Button>
+      <Button type="submit" className="min-h-14 text-lg" busy={action.busy}>Entrar no clube</Button>
     </form>
   );
 }
@@ -119,7 +119,7 @@ export function Entry({ establishment }: { establishment: Establishment }) {
   if (session.error) return <Failure error={session.error} retry={session.retry} />;
   if (session.signedIn === null) return <Loading />;
   return (
-    <section aria-label="Participar" className="rounded-2xl bg-paper p-5 ring-1 ring-line">
+    <section aria-label="Participar">
       {invited && establishment.referral && <div className="mb-4"><Notice>Você abriu um convite. Se ainda não participa, cadastre-se por aqui para a indicação contar.</Notice></div>}
       {session.signedIn || !session.phoneCode ? <Join establishment={establishment} signedIn={session.signedIn} phoneCode={session.phoneCode} /> : (
         <>

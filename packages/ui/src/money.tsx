@@ -44,20 +44,26 @@ export function HundredthsField({ label, value, onChange, hint, error, placehold
   );
 }
 
-/** Saldo de pontos ou cashback com o que está pendente, reservado, a vencer ou em débito. */
-export function BalanceCard({ balance: b, timezone }: { balance: ValueBalance; timezone?: string }) {
+/** O que falta saber sobre um saldo: pendente, reservado, a vencer ou em débito. */
+export function BalanceNotes({ balance: b, timezone, className }: { balance: ValueBalance; timezone?: string | undefined; className?: string }) {
   const value = (n: number) => formatValue(b.type, n);
   return (
-    <div className="rounded-2xl bg-paper p-5 ring-1 ring-line">
-      <h3>{b.name}</h3>
-      <p className="font-display text-4xl font-bold tracking-tight text-pad tabular-nums">{value(b.available)}</p>
-      <ul className="mt-1 grid gap-0.5 text-sm text-muted">
-        {!b.live && <li>Programa pausado. O saldo continua seu.</li>}
-        {b.pending > 0 && <li>{value(b.pending)} a liberar</li>}
-        {b.reserved > 0 && <li>{value(b.reserved)} em uso em um atendimento</li>}
-        {b.nextExpiry && <li>{value(b.nextExpiry.amount)} {b.type === 'points' && b.nextExpiry.amount !== 1 ? 'vencem' : 'vence'} em {formatDate(b.nextExpiry.at, timezone)}</li>}
-        {b.debt > 0 && <li className="font-medium text-warn">{value(b.debt)} a compensar por uma compra devolvida. Os próximos créditos cobrem este valor; nada é cobrado em dinheiro.</li>}
-      </ul>
+    <ul className={className}>
+      {!b.live && <li>Programa pausado. O saldo continua seu.</li>}
+      {b.pending > 0 && <li>{value(b.pending)} a liberar</li>}
+      {b.reserved > 0 && <li>{value(b.reserved)} em uso em um atendimento</li>}
+      {b.nextExpiry && <li>{value(b.nextExpiry.amount)} {b.type === 'points' && b.nextExpiry.amount !== 1 ? 'vencem' : 'vence'} em {formatDate(b.nextExpiry.at, timezone)}</li>}
+      {b.debt > 0 && <li className="font-medium">{value(b.debt)} a compensar por uma compra devolvida. Os próximos créditos cobrem este valor; nada é cobrado em dinheiro.</li>}
+    </ul>
+  );
+}
+
+export function BalanceCard({ balance: b, timezone }: { balance: ValueBalance; timezone?: string }) {
+  return (
+    <div className="border-b border-line pb-3">
+      <p className="font-display text-4xl tabular-nums">{formatValue(b.type, b.available)}</p>
+      <p className="mt-1 font-semibold">{b.name}</p>
+      <BalanceNotes balance={b} timezone={timezone} className="mt-1 grid gap-0.5 text-sm text-muted" />
     </div>
   );
 }

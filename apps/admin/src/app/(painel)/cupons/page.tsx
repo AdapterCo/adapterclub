@@ -27,7 +27,7 @@ function Editor({ coupon, units, onClose }: { coupon: Coupon | null; units: Unit
     ...(!coupon && { mode: f.mode, ...(f.mode === 'public' && { code: f.code }) }),
   };
   return (
-    <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_22rem]">
+    <div className="grid items-start gap-x-12 gap-y-8 lg:grid-cols-[minmax(0,1fr)_22rem]">
       <Panel title={coupon ? `Editar ${coupon.name}` : 'Novo cupom'}>
         <form className="grid gap-5" noValidate onSubmit={(e) => {
           e.preventDefault();
@@ -81,8 +81,8 @@ function Editor({ coupon, units, onClose }: { coupon: Coupon | null; units: Unit
       <div className="grid gap-4 lg:sticky lg:top-8">
         <h2>Como o cliente vê</h2>
         {parsed.success ? (
-          <div className="rounded-xl border-2 border-dashed border-ink bg-paper p-5">
-            <p className="font-display text-xl font-bold">{describeCoupon(parsed.data)}</p>
+          <div className="rounded-lg bg-wash p-5">
+            <p className="font-display text-xl">{describeCoupon(parsed.data)}</p>
             <p>{f.name || 'Nome da campanha'}</p>
             <ul className="mt-2 text-sm text-muted">{summarizeCoupon(parsed.data).map((l) => <li key={l}>{l}</li>)}</ul>
           </div>
@@ -165,7 +165,7 @@ export default function CouponsPage() {
       <PageHeader title="Cupons" action={<Button onClick={() => setEditing('new')}>Criar cupom</Button>}>Descontos e ofertas usados no atendimento, com limite e validade.</PageHeader>
       <div className="grid gap-4">
         {!ending && <Failure error={action.error} />}
-        {!data.length && <p className="rounded-xl border-2 border-dashed border-line p-8 text-center text-muted">Nenhum cupom ainda. Crie um código para divulgar ou códigos individuais.</p>}
+        {!data.length && <p className="border-y border-line py-6 text-muted">Nenhum cupom ainda. Crie um código para divulgar ou códigos individuais.</p>}
         {data.map((c) => {
           const status = COUPON_STATUS[c.status];
           const over = c.status === 'ended';

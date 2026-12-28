@@ -1,56 +1,37 @@
 import { readableOn } from '@club/contracts';
-import type { CSSProperties } from 'react';
-import { Gift, inkOnPaper, Seal } from './brand.tsx';
+import type { ReactNode } from 'react';
+import { Gift } from './brand.tsx';
 
-/** Inclinação fixa por posição: cada carimbo parece batido à mão, sem mudar a cada renderização. */
-const tilt = (i: number) => ((i * 47) % 23) - 11;
-
-type Props = {
-  establishment: string; programName: string; rewardName: string; logoUrl: string | null; primaryColor: string; secondaryColor: string;
-  target: number; progress: number; freshFrom?: number; footer?: string;
-  /** A loja já assina a faixa em volta: o cabeçalho traz só o nome do programa. */
-  plain?: boolean;
-};
-
-export function StampCard({ establishment, programName, rewardName, logoUrl, primaryColor, secondaryColor, target, progress, freshFrom, footer, plain }: Props) {
-  const ink = inkOnPaper(primaryColor);
-  const columns = target <= 4 ? target : target <= 12 || target % 5 === 0 ? (target % 5 === 0 ? 5 : target % 4 === 0 ? 4 : 5) : 6;
+/** Bloco na cor da loja: um cartão entre outros. Dentro do próprio cartão, a cor ocupa a faixa do topo. */
+export function StoreCard({ name, logoUrl, primaryColor, children }: { name: string; logoUrl: string | null; primaryColor: string; children?: ReactNode }) {
   return (
-    <article className="overflow-hidden rounded-2xl bg-paper shadow-[0_1px_0_#c9cde0,0_14px_30px_-18px_#1d1a3680]">
-      {plain ? <h2 className="px-5 pt-5" style={{ color: ink }}>{programName}</h2> : <header className="flex items-center gap-3 px-5 py-4" style={{ background: primaryColor, color: readableOn(primaryColor) }}>
-        {logoUrl && (
-          // Logo já otimizada pela API (WebP de até 512 px).
-          <img src={logoUrl} alt="" className="size-12 rounded-lg bg-white object-contain" />
-        )}
-        <div className="min-w-0">
-          <p className="truncate font-display text-xl font-bold leading-tight">{establishment}</p>
-          <p className="truncate text-sm">{programName}</p>
-        </div>
-      </header>}
-      <div className={`px-5 pb-5 ${plain ? 'pt-4' : 'pt-5'}`}>
-        <div role="img" aria-label={`${progress} de ${target} carimbos`} className="grid gap-2.5" style={{ gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))` }}>
-          {Array.from({ length: target }, (_, i) => {
-            const last = i === target - 1;
-            if (i < progress) return <Seal key={i} name={establishment} color={ink} className={freshFrom !== undefined && i >= freshFrom ? 'stamp-new' : undefined} style={{ '--tilt': `${tilt(i)}deg`, transform: `rotate(${tilt(i)}deg)` } as CSSProperties} />;
-            return (
-              <span
-                key={i}
-                className="grid aspect-square place-items-center rounded-full border-2 border-dashed font-display text-sm font-semibold"
-                style={last ? { background: secondaryColor, color: readableOn(secondaryColor), borderColor: ink } : { borderColor: '#9a9db6', color: '#55526e' }}
-              >
-                {last ? (
-                  <Gift className="w-1/2" />
-                ) : i + 1}
-              </span>
-            );
-          })}
-        </div>
-        <p className="mt-4 font-display text-lg font-semibold leading-snug">{rewardName}</p>
-        <p className="text-sm text-muted">
-          {target - progress === 1 ? 'Falta 1 carimbo' : `Faltam ${target - progress} carimbos`}
-          {footer && `. ${footer}`}
-        </p>
+    <div className="grid gap-3 rounded-lg p-5" style={{ background: primaryColor, color: readableOn(primaryColor) }}>
+      <div className="flex items-center gap-3">
+        {/* Logo já otimizada pela API (WebP de até 512 px). */}
+        {logoUrl && <img src={logoUrl} alt="" className="size-12 shrink-0 rounded-lg bg-white object-contain" />}
+        <p className="min-w-0 font-display text-3xl break-words">{name}</p>
       </div>
-    </article>
+      {children}
+    </div>
+  );
+}
+
+type RowProps = { target: number; progress: number; primaryColor: string; secondaryColor: string };
+const columnsFor = (target: number) => (target <= 12 || target % 5 === 0 ? (target % 5 !== 0 && target % 4 === 0 && target > 4 ? 4 : 5) : 6);
+
+/** Carimbos direto sobre a cor da loja. O cheio usa a cor do texto da faixa, e o número, a cor da loja. */
+export function StampRow({ target, progress, primaryColor, secondaryColor }: RowProps) {
+  return (
+    <div role="img" aria-label={`${progress} de ${target} carimbos`} className="grid gap-2" style={{ gridTemplateColumns: `repeat(${columnsFor(target)}, minmax(0, 1fr))` }}>
+      {Array.from({ length: target }, (_, i) => {
+        const style = i < progress ? { background: readableOn(primaryColor), color: primaryColor }
+          : i === target - 1 ? { background: secondaryColor, color: readableOn(secondaryColor) } : undefined;
+        return (
+          <span key={i} className={`grid aspect-square place-items-center rounded-full font-semibold ${style ? '' : 'ring-2 ring-current/50 ring-inset'}`} style={style}>
+            {i >= progress && i === target - 1 ? <Gift className="w-1/2" /> : i + 1}
+          </span>
+        );
+      })}
+    </div>
   );
 }

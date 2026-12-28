@@ -13,6 +13,6 @@ it('mantém contraste AA com qualquer cor de loja, inclusive claras', () => {
     const t = theme(color);
     expect(contrast(t['--color-pad']!, '#ffffff'), color).toBeGreaterThanOrEqual(4.5);
     expect(contrast(t['--color-pad-deep']!, '#ffffff'), color).toBeGreaterThanOrEqual(4.5);
-    expect(contrast('#1d1a36', t['--color-pad-soft']!), color).toBeGreaterThanOrEqual(4.5);
+    expect(contrast('#071b3a', t['--color-pad-soft']!), color).toBeGreaterThanOrEqual(4.5);
   }
 });

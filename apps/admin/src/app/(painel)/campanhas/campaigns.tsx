@@ -23,7 +23,7 @@ function Editor({ campaign, choices, onClose }: { campaign: Campaign | null; cho
   const error = (name: string) => action.field(name) ?? test.field(name);
   const parsed = campaignInput.safeParse(f);
   return (
-    <div className="grid items-start gap-6 *:min-w-0 lg:grid-cols-[minmax(0,1fr)_24rem]">
+    <div className="grid items-start gap-x-12 gap-y-8 *:min-w-0 lg:grid-cols-[minmax(0,1fr)_24rem]">
       <Panel title={campaign ? `Editar ${campaign.name}` : 'Nova campanha'}>
         <form className="grid gap-5" noValidate onSubmit={(e) => {
           e.preventDefault();
@@ -192,7 +192,7 @@ export function Campaigns() {
   return (
     <div className="grid gap-4 *:min-w-0">
       {hasTemplate ? <Button className="justify-self-start" onClick={() => setEditing('new')}>Criar campanha</Button> : <Notice>Para criar uma campanha, escreva antes um modelo de oferta em Modelos de mensagem.</Notice>}
-      {!campaigns.data.length && hasTemplate && <p className="rounded-xl border-2 border-dashed border-line p-8 text-center text-muted">Nenhuma campanha ainda. Crie a primeira e veja quem recebe antes de enviar.</p>}
+      {!campaigns.data.length && hasTemplate && <p className="border-y border-line py-6 text-muted">Nenhuma campanha ainda. Crie a primeira e veja quem recebe antes de enviar.</p>}
       {campaigns.data.map((c) => <Row key={c.id} c={c} onEdit={() => setEditing(c)} onChange={campaigns.reload} open={(kind) => { cancel.clear(); setDialog({ kind, campaign: c }); }} />)}
       <Dialog title={dialog?.kind === 'approve' ? `Enviar ${dialog.campaign.name}` : dialog?.kind === 'cancel' ? 'Cancelar esta campanha?' : `Clientes de ${dialog?.campaign.name ?? ''}`} open={dialog !== null} onClose={() => setDialog(null)}>
         {dialog?.kind === 'approve' && <Approval campaign={dialog.campaign} onDone={close} />}

@@ -42,7 +42,7 @@ export function Redemption({ action: label, name, terms, detail, requiresCode, r
 
   return (
     <>
-      <Button tone="secondary" busy={action.busy && !reservation} onClick={() => void reserve()}>{label}</Button>
+      <Button tone="dark" busy={action.busy && !reservation} onClick={() => void reserve()}>{label}</Button>
       {!reservation && <Failure error={action.error} />}
       <Dialog title="Confirmar entrega da recompensa" open={Boolean(reservation)} onClose={() => { if (reservation) void cancel(); }}>
         <div className="grid gap-4">

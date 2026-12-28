@@ -11,9 +11,9 @@
     "./styles.css": "./src/styles.css"
   },
   "dependencies": {
-    "@fontsource-variable/bricolage-grotesque": "^5.2.0",
-    "@fontsource-variable/instrument-sans": "^5.2.0",
-    "@club/contracts": "workspace:*"
+    "@club/contracts": "workspace:*",
+    "@fontsource/barlow": "6.0.1",
+    "@fontsource/barlow-condensed": "6.0.1"
   },
   "devDependencies": {
     "@types/react": "19.3.4"

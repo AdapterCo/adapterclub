@@ -389,6 +389,18 @@ A pedido do proprietário, as telas foram redesenhadas, sem mudar regras, API ou
 
 Verificação local: lint, tipos, build, 297 testes (1 pulado por falta de Redis) e 44 jornadas no Chromium, com WCAG e largura de 320 px. Firefox, WebKit e o ensaio do deploy só rodam no CI.
 
+### Identidade da Adapter, em 28/12/2026
+
+O proprietário recusou a aparência anterior e aprovou a identidade do Adapter Cards, primeiro no Atendimento e no cartão do cliente e depois em todas as telas. Ela substitui o registro "Nova aparência", acima. Regras, API e banco não mudaram.
+
+- **Tema:** cores, fontes e cantos ficam em `packages/ui/src/styles.css`. Saíram as fontes Bricolage Grotesque e Instrument Sans; entraram `@fontsource/barlow` e `@fontsource/barlow-condensed` 6.0.1 (OFL). Logo copiada do Adapter Cards.
+- **Atendimento:** os itens são escolhidos na própria tela, com a conta ao lado. A janela ficou só para a conferência, que reserva cupom e cashback como antes.
+- **Painel, acesso e administração:** seções separadas por linha, sem caixas. O Atendimento usa a largura toda.
+- **Telas do cliente:** a cor da loja toma o topo do cartão e da página de entrada e cada bloco em "Meus cartões". A frase do cartão diz o que a pessoa já ganhou ou quanto falta.
+- **Empresas novas:** começam com azul e amarelo da Adapter, no lugar do violeta. As existentes mantêm a cor salva.
+
+Verificação local: lint, tipos, build, 297 testes (1 pulado por falta de Redis) e 44 jornadas no Chromium, com WCAG e larguras de 375 e 320 px. Firefox, WebKit e o ensaio do deploy só rodam no CI.
+
 ### Não executado
 
 - NFC, câmera, Safari e leitores de tela em aparelhos reais.

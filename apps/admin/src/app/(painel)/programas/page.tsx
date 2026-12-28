@@ -1,6 +1,6 @@
 'use client';
 import { type Branding, DEFAULT_STAMP_RULES, type Program, type ProgramType, type Reward, stampRules, type StampRules, summarizeStampRules, type Unit } from '@club/contracts';
-import { Badge, Button, buttonClass, Checkbox, Dialog, Failure, Loading, Notice, PageHeader, Panel, SelectField, StampCard, TextField } from '@club/ui';
+import { Badge, Button, buttonClass, Checkbox, Dialog, Failure, Loading, Notice, PageHeader, Panel, SelectField, StampRow, StoreCard, TextField } from '@club/ui';
 import { api, useAction, useApi } from '@club/ui/client';
 import Link from 'next/link';
 import { useState } from 'react';
@@ -32,7 +32,7 @@ function Editor({ program, rewards, units, branding, onClose }: { program: Stamp
   const save = async () => program ? api<Program>('PATCH', `/tenant/programs/${program.id}`, body) : api<Program>('POST', '/tenant/programs', body);
 
   return (
-    <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_22rem]">
+    <div className="grid items-start gap-x-12 gap-y-8 lg:grid-cols-[minmax(0,1fr)_22rem]">
       <Panel title={program ? `Editar ${program.name}` : 'Novo programa de carimbos'}>
         <form className="grid gap-5" noValidate onSubmit={(e) => { e.preventDefault(); void action.run(async () => { await save(); onClose(true); }); }}>
           <TextField label="Nome do programa" value={name} onChange={(e) => setName(e.target.value)} error={action.field('name')} />
@@ -74,7 +74,10 @@ function Editor({ program, rewards, units, branding, onClose }: { program: Stamp
         <h2>Como o cliente vê</h2>
         {valid ? (
           <>
-            <StampCard establishment={active.tenantName} programName={name} rewardName={rewardName} logoUrl={branding.logoUrl} primaryColor={branding.primaryColor} secondaryColor={branding.secondaryColor} target={rules.target} progress={Math.min(2, rules.target - 1)} />
+            <StoreCard name={active.tenantName} logoUrl={branding.logoUrl} primaryColor={branding.primaryColor}>
+              <StampRow target={rules.target} progress={Math.min(2, rules.target - 1)} primaryColor={branding.primaryColor} secondaryColor={branding.secondaryColor} />
+              <p>{name}: {rules.target} carimbos para {rewardName}</p>
+            </StoreCard>
             <ul className="grid list-disc gap-1 pl-5">{summarizeStampRules(rules, rewardName).map((l) => <li key={l}>{l}</li>)}</ul>
           </>
         ) : <Notice tone="warn">Preencha a meta e os carimbos por visita com valores válidos para ver a prévia.</Notice>}
@@ -134,7 +137,7 @@ export default function ProgramsPage() {
       <div className="grid gap-4">
         <Failure error={action.error} />
         {!usable.length && <Panel><p className="mb-4">O cartão de carimbos entrega uma recompensa. Cadastre a primeira para criar um.</p><Link href="/recompensas" className={buttonClass()}>Cadastrar recompensa</Link></Panel>}
-        {!programs.data.length && <p className="rounded-xl border-2 border-dashed border-line p-8 text-center text-muted">Nenhum programa ainda. Escolha acima como o cliente será recompensado.</p>}
+        {!programs.data.length && <p className="border-y border-line py-6 text-muted">Nenhum programa ainda. Escolha acima como o cliente será recompensado.</p>}
         {programs.data.map((p) => (
           <Panel key={p.id} title={p.name} action={<Badge tone={PROGRAM_STATUS[p.status]?.tone}>{PROGRAM_STATUS[p.status]?.label}</Badge>}>
             <ul className="grid list-disc gap-1 pl-5">{(p.published ?? p.draft)!.summary.map((l) => <li key={l}>{l}</li>)}</ul>

@@ -7,12 +7,15 @@ import { useState } from 'react';
 type Props = { customer: AttendanceCustomer; onDone: (customer: AttendanceCustomer, message: string) => void };
 
 /** O QR lido é de um celular novo que pede um cartão existente. Nada mais aparece até a equipe decidir. */
+/** (11) 90000-0001: como a equipe lê em voz alta para conferir. */
+export const phone = (value: string) => value.replace(/^\+55(\d{2})(\d{4,5})(\d{4})$/, '($1) $2-$3');
+
 export function ReleaseDevice({ customer, onDone, onCancel }: Props & { onCancel: () => void }) {
   const action = useAction();
   return (
     <div className="grid gap-4 rounded-xl bg-warn-soft p-4">
       <h3>Liberar o cartão neste celular?</h3>
-      <p>Um celular novo pede acesso a este cartão. Antes de liberar, confira com a pessoa o nome completo e o número <strong>{customer.phone}</strong>. Na dúvida, peça um documento.</p>
+      <p>Um celular novo pede acesso a este cartão. Antes de liberar, confira com a pessoa o nome completo e o número <strong>{phone(customer.phone)}</strong>. Na dúvida, peça um documento.</p>
       <p>Ao liberar, o celular antigo perde o acesso.</p>
       <Failure error={action.error} />
       <div className="flex flex-wrap gap-3">
@@ -36,7 +39,7 @@ export function ConfirmCustomer({ customer, code, onDone }: Props & { code: stri
     }}>
       <div>
         <h3>Primeira vez deste cliente</h3>
-        <p>Confira com a pessoa se o celular dela é <strong>{customer.phone}</strong>. Até você confirmar, ela junta benefícios, mas não pode usá-los.</p>
+        <p>Confira com a pessoa se o celular dela é <strong>{phone(customer.phone)}</strong>. Até você confirmar, ela junta benefícios, mas não pode usá-los.</p>
       </div>
       {!code && <TextField label="Código que aparece no cartão do cliente" name="customerCode" autoComplete="off" required error={action.field('customerCode')} />}
       {fixing && <TextField label="Celular correto, com DDD" name="phone" type="tel" inputMode="tel" autoComplete="off" required error={action.field('phone')} />}

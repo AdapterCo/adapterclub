@@ -104,7 +104,7 @@ export default function CustomerPage({ params }: { params: Promise<{ id: string 
       {c.anonymized && <div className="mb-6"><Notice>Os dados pessoais deste cadastro foram excluídos. Os lançamentos continuam para os relatórios.</Notice></div>}
       <div className="mb-6"><Views label="Partes do perfil" views={VIEWS} value={view} onChange={setView} /></div>
       {view === 'data' && (
-        <div className="grid items-start gap-6 *:min-w-0 lg:grid-cols-2">
+        <div className="grid items-start gap-x-12 gap-y-8 *:min-w-0 lg:grid-cols-2">
           <div className="grid gap-6 *:min-w-0">
         <Panel title="Dados">
           <dl className="grid grid-cols-[auto_1fr] gap-x-6 gap-y-2">
@@ -144,7 +144,7 @@ export default function CustomerPage({ params }: { params: Promise<{ id: string 
         </div>
       )}
       {view === 'benefits' && (
-        <div className="grid items-start gap-6 *:min-w-0 lg:grid-cols-2">
+        <div className="grid items-start gap-x-12 gap-y-8 *:min-w-0 lg:grid-cols-2">
           <div className="grid gap-6 *:min-w-0">
         <Panel title="Benefícios">
           {c.balances.length > 0 && <div className="mb-4 grid gap-3">{c.balances.map((b) => <BalanceCard key={b.id} balance={b} timezone={active.timezone} />)}</div>}

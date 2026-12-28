@@ -55,7 +55,7 @@ export function Benefits({ filter }: { filter: Filter }) {
       {!data && !error && <Loading />}
       {data && (filter.unitId || !active.allUnits) && <Notice>O filtro de unidade vale para o movimento do período. Saldos são da empresa toda, e vencimentos automáticos não pertencem a uma unidade.</Notice>}
       {data?.programs.map((p) => <Program key={p.programId} p={p} />)}
-      {data && !data.programs.length && <p className="rounded-xl border-2 border-dashed border-line p-8 text-center text-muted">Publique um programa para acompanhar os benefícios.</p>}
+      {data && !data.programs.length && <p className="border-y border-line py-6 text-muted">Publique um programa para acompanhar os benefícios.</p>}
       {data && (
         <Panel title="Cupons">
           <Rows caption="No período" rows={[['Usos confirmados', data.coupons.confirmed], ['Reservados em atendimentos', data.coupons.reserved]]} format={String} />

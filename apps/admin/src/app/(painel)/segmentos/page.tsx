@@ -32,7 +32,7 @@ function SegmentEditor({ segment, options, onClose }: { segment: Pick<Segment, '
   const body = { ...f, filter };
   const valid = segmentInput.shape.filter.safeParse(filter).success;
   return (
-    <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_22rem]">
+    <div className="grid items-start gap-x-12 gap-y-8 lg:grid-cols-[minmax(0,1fr)_22rem]">
       <Panel title={segment.id ? `Editar ${segment.name}` : 'Novo segmento'}>
         <form className="grid gap-5" noValidate onSubmit={(e) => {
           e.preventDefault();

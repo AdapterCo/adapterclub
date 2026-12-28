@@ -76,7 +76,7 @@ export default function TenantPage() {
     <>
       <p className="mb-3"><Link href="/plataforma">Voltar às empresas</Link></p>
       <PageHeader title={t.name}>{t.segment}. Cadastrada em {formatDate(t.createdAt)}.</PageHeader>
-      <div className="grid items-start gap-6 *:min-w-0 lg:grid-cols-2">
+      <div className="grid items-start gap-x-12 gap-y-8 *:min-w-0 lg:grid-cols-2">
         <Panel title="Situação">
           <div className="grid gap-3">
             <p><Badge tone={TENANT_STATUS[t.status]?.[1]}>{TENANT_STATUS[t.status]?.[0] ?? t.status}</Badge> {t.suspendedBy === 'billing' ? 'Suspensa pela assinatura.' : t.suspendedBy === 'platform' && 'Suspensa pela administração.'}</p>

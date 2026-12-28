@@ -25,7 +25,7 @@ export function Referral({ cardId, establishment }: { cardId: string; establishm
   return (
     <section>
       <h2 className="mb-3">Indique amigos</h2>
-      <div className="grid gap-4 rounded-xl bg-paper p-5 ring-1 ring-line">
+      <div className="grid gap-4">
         <p>{r.summary[0]}</p>
         <label className="grid gap-1 font-medium">Seu link<input readOnly value={r.url} onFocus={(e) => e.target.select()} className="min-h-11 w-full rounded-lg border border-field bg-wash px-3 text-base font-normal text-ink" /></label>
         <div className="flex flex-wrap gap-3">

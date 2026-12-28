@@ -1,10 +1,12 @@
 'use client';
+import type { StaticImageData } from 'next/image';
 import type { StaffMe } from '@club/contracts';
 import { Failure, Loading } from '@club/ui';
 import { api, useApi } from '@club/ui/client';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { type ReactNode, useEffect } from 'react';
+import logo from '@/lib/adapter-logo.svg';
 
 const NAV = [['/plataforma', 'Empresas'], ['/plataforma/planos', 'Planos'], ['/plataforma/operacao', 'Operação'], ['/plataforma/auditoria', 'Auditoria']] as const;
 
@@ -24,7 +26,7 @@ export default function PlatformLayout({ children }: { children: ReactNode }) {
       <a href="#conteudo" className="sr-only focus:not-sr-only focus:absolute focus:z-10 focus:bg-paper focus:p-3">Ir para o conteúdo</a>
       <header className="bg-ink text-white">
         <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-x-6 gap-y-2 px-4 py-3 lg:px-8">
-          <p className="font-display text-lg font-bold">Administração do Adapter Club</p>
+          <div className="flex items-center gap-4"><img src={(logo as StaticImageData).src} alt="" className="h-10 w-auto brightness-0 invert" /><p className="font-display text-2xl">Administração do Adapter Club</p></div>
           <div className="flex flex-wrap items-center gap-x-5 text-sm">
             {me.tenants.length > 0 && <Link href="/" className="flex min-h-11 items-center font-semibold underline underline-offset-4">Painel da empresa</Link>}
             <Link href="/seguranca" className="flex min-h-11 items-center font-semibold underline underline-offset-4">Segurança da conta</Link>

@@ -1,5 +1,5 @@
 import type { Establishment } from '@club/contracts';
-import { StampCard } from '@club/ui';
+import { StampRow } from '@club/ui';
 import { BrandIntro, brandTheme } from '@club/ui/brand';
 import type { Metadata } from 'next';
 import { cache } from 'react';
@@ -41,28 +41,35 @@ export default async function EstablishmentPage({ params }: Props) {
   const { branding, programs, benefits } = data;
   return (
     <div style={brandTheme(branding.primaryColor)}>
-      <BrandIntro name={data.name} branding={branding} />
-      <div className="relative -mt-18 grid gap-7">
-      {programs.map((p) => (
-        <section key={p.id} aria-label={p.name} className="grid gap-3">
-          <StampCard plain establishment={data.name} programName={p.name} rewardName={p.reward.name} logoUrl={branding.logoUrl} primaryColor={branding.primaryColor} secondaryColor={branding.secondaryColor} target={p.target} progress={0} />
-          <details>
-            <summary className="min-h-11 py-2 font-medium">Como funciona</summary>
+      <BrandIntro name={data.name} branding={branding}>
+        {programs.map((p) => (
+          <section key={p.id} aria-label={p.name} className="mt-6">
+            <StampRow target={p.target} progress={0} primaryColor={branding.primaryColor} secondaryColor={branding.secondaryColor} />
+            <p className="mt-3">{programs.length > 1 ? `${p.name}: ` : ''}{p.target} carimbos para {p.reward.name}</p>
+          </section>
+        ))}
+        {benefits.length > 0 && (
+          <ul className="mt-6 divide-y divide-current/40 border-t border-current/40">
+            {benefits.map((b) => <li key={b.id} className="py-3"><strong className="block font-display text-2xl">{b.name}</strong>{b.summary[0]}</li>)}
+          </ul>
+        )}
+      </BrandIntro>
+      <div className="grid gap-8 pt-7">
+      <Entry establishment={data} />
+      <div className="folds empty:hidden">
+        {programs.map((p) => (
+          <details key={p.id}>
+            <summary className="min-h-11 py-2 font-medium">Como funciona: {p.name}</summary>
             <ul className="grid list-disc gap-1 pl-5">{p.summary.map((l) => <li key={l}>{l}</li>)}</ul>
             {p.reward.terms && <p className="mt-2 whitespace-pre-line text-muted">{p.reward.terms}</p>}
           </details>
-        </section>
-      ))}
-      {benefits.map((b) => (
-        <section key={b.id} className="rounded-2xl bg-paper p-5 ring-1 ring-line">
-          <h2>{b.name}</h2>
-          <p className="text-lg">{b.summary[0]}</p>
-          <details>
-            <summary className="min-h-11 py-2 font-medium">Como funciona</summary>
+        ))}
+        {benefits.map((b) => (
+          <details key={b.id}>
+            <summary className="min-h-11 py-2 font-medium">Como funciona: {b.name}</summary>
             <ul className="grid list-disc gap-1 pl-5">{b.summary.slice(1).map((l) => <li key={l}>{l}</li>)}</ul>
           </details>
-        </section>
-      ))}
+        ))}
       {data.referral && (
         <details>
           <summary className="min-h-11 py-2 font-medium">Como funcionam as indicações</summary>
@@ -70,7 +77,7 @@ export default async function EstablishmentPage({ params }: Props) {
           {data.referral.terms && <p className="mt-2 whitespace-pre-line text-muted">{data.referral.terms}</p>}
         </details>
       )}
-      <Entry establishment={data} />
+      </div>
       </div>
     </div>
   );

@@ -134,19 +134,18 @@ test('atendente identifica pelo código e cinco visitas geram a recompensa', asy
     }
     if (visit === 2) {
       // Valor e carimbo na mesma confirmação, sem marcar nada a mais.
-      await owner.getByRole('button', { name: 'Registrar atendimento' }).click();
       await expect(owner.getByLabel('Dar o carimbo da visita')).toBeChecked();
       await owner.getByLabel('Valor da compra, em reais').fill('45');
-      await owner.getByRole('button', { name: 'Revisar compra' }).click();
+      await owner.getByRole('button', { name: 'Conferir e registrar' }).click();
       await owner.getByRole('button', { name: 'Confirmar compra paga' }).click();
       await expect(owner.getByText('Compra confirmada: R$ 45,00.')).toBeVisible();
       await expect(owner.getByText('Cartão fidelidade: +1 carimbo')).toBeVisible();
-      await expect(owner.getByRole('button', { name: 'Só carimbar, sem valor' })).toHaveCount(0);
+      await expect(owner.getByRole('button', { name: 'Dar só o carimbo' })).toHaveCount(0);
       await owner.getByRole('button', { name: 'Atender outro cliente' }).click();
       continue;
     }
     // Clique duplo não pode gerar dois carimbos.
-    await owner.getByRole('button', { name: 'Só carimbar, sem valor' }).dblclick();
+    await owner.getByRole('button', { name: 'Dar só o carimbo' }).dblclick();
     await expect(owner.getByText(visit < 5 ? `Cartão com ${visit} de 5.` : 'O cliente completou o cartão e ganhou a recompensa.')).toBeVisible();
     if (visit === 3) await audit(owner, 'painel-atendimento');
     await owner.getByRole('button', { name: 'Atender outro cliente' }).click();
@@ -154,20 +153,24 @@ test('atendente identifica pelo código e cinco visitas geram a recompensa', asy
   await customer.reload();
   await expect(customer.getByRole('heading', { name: 'Suas recompensas' })).toBeVisible();
   await audit(customer, 'cliente-cartao-com-recompensa');
+  await customer.getByRole('link', { name: 'Meus cartões' }).click();
+  await expect(customer.getByRole('link', { name: /^Barbearia Exemplo/ })).toContainText('1 recompensa para usar');
+  await audit(customer, 'cliente-meus-cartoes');
+  await customer.getByRole('link', { name: /^Barbearia Exemplo/ }).click();
 });
 
 test('resgate: cancelar devolve a recompensa e confirmar consome uma única vez', async () => {
   await owner.getByLabel('Código do cartão ou telefone').fill(PHONE);
   await owner.getByRole('button', { name: 'Buscar cliente' }).click();
-  await owner.getByRole('button', { name: 'Resgatar' }).click();
+  await owner.getByRole('button', { name: 'Entregar' }).click();
   await owner.getByRole('button', { name: 'Cancelar resgate' }).click();
   await expect(owner.getByRole('dialog')).toBeHidden();
-  await owner.getByRole('button', { name: 'Resgatar' }).click();
+  await owner.getByRole('button', { name: 'Entregar' }).click();
   await expect(owner.getByRole('dialog')).toBeVisible();
   await audit(owner, 'painel-resgate');
   await owner.getByRole('button', { name: 'Confirmar entrega' }).click();
   await expect(owner.getByText('Resgate confirmado: Corte grátis.')).toBeVisible();
-  await expect(owner.getByRole('button', { name: 'Resgatar' })).toHaveCount(0);
+  await expect(owner.getByRole('button', { name: 'Entregar' })).toHaveCount(0);
   await customer.reload();
   await expect(customer.getByText('Usada')).toBeVisible();
 
@@ -255,13 +258,13 @@ test('em outro celular, o cartão só abre depois que a loja libera', async ({ b
   await owner.getByLabel('Código do cartão ou telefone').fill(code);
   await owner.getByRole('button', { name: 'Buscar cliente' }).click();
   await expect(owner.getByRole('heading', { name: 'Liberar o cartão neste celular?' })).toBeVisible();
-  await expect(owner.getByRole('button', { name: /Registrar atendimento|Só carimbar/ })).toHaveCount(0);
+  await expect(owner.getByRole('button', { name: /Conferir e registrar|Dar só o carimbo/ })).toHaveCount(0);
   await audit(owner, 'painel-liberar-celular');
   await owner.getByRole('button', { name: 'Liberar cartão' }).click();
   await expect(owner.getByText('Cartão liberado no novo celular.')).toBeVisible();
 
   // A tela do cliente confere sozinha.
-  await expect(next.getByRole('heading', { name: 'Olá, Ana' })).toBeVisible();
+  await expect(next.getByText('Olá, Ana')).toBeVisible();
   await customer.goto(`${CARD}/cartoes`);
   await expect(customer.getByText('Você ainda não participa de nenhum clube.')).toBeVisible();
   await customer.getByRole('button', { name: 'Sair deste celular' }).click();
@@ -282,7 +285,7 @@ test('pausar bloqueia novas entradas e preserva o cartão de quem já participa'
   await audit(visitor, 'cliente-indisponivel');
   await visitor.context().close();
   await customer.goto(`${CARD}/cartoes`);
-  await customer.getByRole('link', { name: 'Abrir cartão de Barbearia Exemplo' }).click();
+  await customer.getByRole('link', { name: /^Barbearia Exemplo/ }).click();
   await expect(customer.getByRole('heading', { name: 'Histórico' })).toBeVisible();
 });
 

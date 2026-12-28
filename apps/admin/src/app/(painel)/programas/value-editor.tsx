@@ -36,7 +36,7 @@ export function ValueEditor({ type, program, units, onClose }: { type: ValueType
   const save = () => (program ? api<Program>('PATCH', `/tenant/programs/${program.id}`, body) : api<Program>('POST', '/tenant/programs', body));
 
   return (
-    <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_22rem]">
+    <div className="grid items-start gap-x-12 gap-y-8 lg:grid-cols-[minmax(0,1fr)_22rem]">
       <Panel title={program ? `Editar ${program.name}` : points ? 'Novo programa de pontos' : 'Novo programa de cashback'}>
         <form className="grid gap-5" noValidate onSubmit={(e) => { e.preventDefault(); if (parsed.success) void action.run(async () => { await save(); onClose(true); }); }}>
           <TextField label="Nome do programa" value={name} onChange={(e) => setName(e.target.value)} error={action.field('name')} />
@@ -104,9 +104,9 @@ export function ValueEditor({ type, program, units, onClose }: { type: ValueType
         <h2>Como o cliente vê</h2>
         {parsed.success && summary ? (
           <>
-            <div className="rounded-xl border-l-8 border-gold bg-paper p-5 ring-1 ring-line">
+            <div className="rounded-lg bg-wash p-5">
               <p>Uma compra de R$ 100,00 gera</p>
-              <p className="font-display text-3xl font-bold">{formatValue(type, 10_000 < parsed.data.minPurchaseCents ? 0 : calculateEarning(parsed.data, 10_000, -1))}</p>
+              <p className="font-display text-3xl">{formatValue(type, 10_000 < parsed.data.minPurchaseCents ? 0 : calculateEarning(parsed.data, 10_000, -1))}</p>
             </div>
             <ul className="grid list-disc gap-1 pl-5">{summary.map((l) => <li key={l}>{l}</li>)}</ul>
           </>

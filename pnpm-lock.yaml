@@ -329,12 +329,12 @@ importers:
       '@club/contracts':
         specifier: workspace:*
         version: link:../contracts
-      '@fontsource-variable/bricolage-grotesque':
-        specifier: ^5.2.0
-        version: 5.3.2
-      '@fontsource-variable/instrument-sans':
-        specifier: ^5.2.0
-        version: 5.3.1
+      '@fontsource/barlow':
+        specifier: 6.0.1
+        version: 6.0.1
+      '@fontsource/barlow-condensed':
+        specifier: 6.0.1
+        version: 6.0.1
       react:
         specifier: ^19
         version: 19.1.10
@@ -684,11 +684,11 @@ packages:
     resolution: {integrity: sha512-43/qtrDUokr7LJqoF2c3+RInu/t4zfrpYdoSDfYyhg52rwLV6TnOvdG4fXm7IkSB3wErkcmJS9iEhjVtOSEjjA==}
     engines: {node: ^18.18.0 || ^20.9.0 || >=21.1.0}
 
-  '@fontsource-variable/bricolage-grotesque@5.3.2':
-    resolution: {integrity: sha512-Q4zdPkiFwxUc4xSvYU5fUrmBErcyiB/Il1ovE91Esz5GG/IzVHRK5GJsYmc/TINqlWnoM8UVqJkpjP7x2awYIQ==}
+  '@fontsource/barlow-condensed@6.0.1':
+    resolution: {integrity: sha512-2eKw+wCV5bSfDEVaI2PRiNUD9Lyw3JaJgaINs9/wZ6QsEBUMx8If1WvwVH8SbFKqjVYEuuGNRnJiTsNQDeLAoA==}
 
-  '@fontsource-variable/instrument-sans@5.3.1':
-    resolution: {integrity: sha512-wzGCv+XcXpLmEGHols6perKNHgP9yzf4Qvrr2Q7z10wb2SxAHmYJDsVzXSGhBrabKMalfFHBC0zOIL6MiGkK9A==}
+  '@fontsource/barlow@6.0.1':
+    resolution: {integrity: sha512-R2Ny0DEvXBv+xsdVCIC9AtH9ywYKYxKXc1pVtFNfv/3WfkMsWTIfS7sb1+qGaJYBxSDDvFv9dbnGw9361CJxXg==}
 
   '@humanfs/core@0.19.2':
     resolution: {integrity: sha512-UhXNm+CFMWcbChXywFwkmhqjs3PRCmcSa/hfBgLIb7oQ5HNb1wS0icWsGtSAUNgefHeI+eBrA8I1fxmbHsGdvA==}
@@ -4050,9 +4050,9 @@ snapshots:
       '@eslint/core': 0.17.0
       levn: 0.4.1
 
-  '@fontsource-variable/bricolage-grotesque@5.3.2': {}
+  '@fontsource/barlow-condensed@6.0.1': {}
 
-  '@fontsource-variable/instrument-sans@5.3.1': {}
+  '@fontsource/barlow@6.0.1': {}
 
   '@humanfs/core@0.19.2':
     dependencies:

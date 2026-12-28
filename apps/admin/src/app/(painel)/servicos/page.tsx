@@ -41,9 +41,9 @@ export default function CatalogItemsPage() {
       <div className="grid gap-4">
         <Failure error={error ?? action.error} />
         {!data && !error && <Loading />}
-        {data?.length === 0 && <p className="rounded-xl border-2 border-dashed border-line p-8 text-center text-muted">Nenhum item ainda. Cadastre o que você mais vende, como corte e barba.</p>}
+        {data?.length === 0 && <p className="border-y border-line py-6 text-muted">Nenhum item ainda. Cadastre o que você mais vende, como corte e barba.</p>}
         {data && data.length > 0 && (
-          <ul className="divide-y divide-line rounded-xl bg-paper px-5 ring-1 ring-line">
+          <ul className="divide-y divide-line border-y border-line">
             {data.map((i) => (
               <li key={i.id} className="flex flex-wrap items-center justify-between gap-4 py-4">
                 <div>

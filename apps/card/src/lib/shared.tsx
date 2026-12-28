@@ -42,7 +42,7 @@ export function PhoneLogin({ onSignedIn }: { onSignedIn: () => void }) {
       const code = new FormData(e.currentTarget).get('code');
       void action.run(async () => { await api('POST', '/auth/customer/otp/verify', { phone, code }); onSignedIn(); });
     }}>
-      <TextField label="Código recebido" name="code" inputMode="numeric" autoComplete="one-time-code" maxLength={6} required className="text-center font-display text-2xl tracking-[0.3em]" hint={`Enviado para ${phone}.`} error={action.field('code')} />
+      <TextField label="Código recebido" name="code" inputMode="numeric" autoComplete="one-time-code" maxLength={6} required className="text-center text-2xl font-semibold tracking-[0.3em]" hint={`Enviado para ${phone}.`} error={action.field('code')} />
       <Failure error={action.error} />
       {resent && <Notice>Pedimos um novo código. Use o mais recente.</Notice>}
       <Button type="submit" busy={action.busy}>Confirmar código</Button>

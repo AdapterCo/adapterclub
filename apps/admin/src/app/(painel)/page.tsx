@@ -27,13 +27,13 @@ function Setup() {
       <ol className="grid gap-3">
         {steps.map((s, i) => (
           <li key={s.href} className="flex flex-wrap items-center gap-4 border-b border-line pb-3">
-            <span aria-hidden className={`grid size-9 place-items-center rounded-full font-display font-bold ${s.done ? 'bg-ok text-white' : 'border-2 border-dashed border-field'}`}>{s.done ? '✓' : i + 1}</span>
+            <span aria-hidden className={`grid size-9 place-items-center rounded-full font-semibold ${s.done ? 'bg-ok text-white' : 'border-2 border-field'}`}>{s.done ? '✓' : i + 1}</span>
             <span className="min-w-48 flex-1"><strong className="block">{s.title}</strong><span className="text-muted">{s.text}</span></span>
             <Link href={s.href} className={buttonClass('secondary')}>{s.done ? 'Revisar' : 'Começar'}</Link>
           </li>
         ))}
         <li className="flex flex-wrap items-center gap-4">
-          <span aria-hidden className="grid size-9 place-items-center rounded-full border-2 border-dashed border-field font-display font-bold">3</span>
+          <span aria-hidden className="grid size-9 place-items-center rounded-full border-2 border-field font-semibold">3</span>
           <span className="min-w-48 flex-1"><strong className="block">Publicar a página do cliente</strong><span className="text-muted">Libera o cadastro pelo QR Code, NFC ou link.</span></span>
           <Button disabled={!branded || !program} busy={action.busy} onClick={() => void action.run(async () => { await api('POST', '/tenant/publication', { status: 'published' }); reload(); })}>Publicar página</Button>
         </li>
@@ -52,7 +52,7 @@ function Headline({ label, value, previous, note }: IndicatorProps) {
     <div>
       <dt className="font-medium">{label}</dt>
       <dd>
-        <span className="block font-display text-4xl font-bold tracking-tight tabular-nums xl:text-5xl">{value ?? 'Sem dados'}</span>
+        <span className="block font-display text-5xl tabular-nums xl:text-6xl">{value ?? 'Sem dados'}</span>
         {previous !== undefined && <span className="mt-1 block font-medium">Período anterior: {previous}</span>}
         <span className="block text-sm text-muted">{note}</span>
       </dd>
@@ -64,7 +64,7 @@ function Indicator({ label, value, previous, note }: IndicatorProps) {
     <div className="flex items-baseline justify-between gap-4 border-t border-line py-3">
       <dt><span className="font-medium">{label}</span><span className="block text-sm text-muted">{note}</span></dt>
       <dd className="shrink-0 text-right">
-        <span className={value === null ? 'text-muted' : 'font-display text-xl font-bold tabular-nums'}>{value ?? 'Sem dados'}</span>
+        <span className={value === null ? 'text-muted' : 'font-display text-xl tabular-nums'}>{value ?? 'Sem dados'}</span>
         {previous !== undefined && <span className="block text-sm text-muted">antes: {previous}</span>}
       </dd>
     </div>

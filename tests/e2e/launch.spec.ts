@@ -73,7 +73,9 @@ test('auditoria mostra quem agiu', async () => {
 test('todas as telas do painel cabem em 320 px, sem violação de acessibilidade nem de CSP', async () => {
   test.setTimeout(180_000);
   await page.goto(ADMIN);
-  const paths = await page.getByRole('navigation', { name: 'Principal' }).getByRole('link').evaluateAll((links) => links.map((a) => a.getAttribute('href')!));
+  const links = page.getByRole('navigation', { name: 'Principal' }).getByRole('link');
+  await expect(links.first()).toBeVisible();
+  const paths = await links.evaluateAll((all) => all.map((a) => a.getAttribute('href')!));
   expect(paths.length).toBeGreaterThan(18);
   await page.setViewportSize({ width: 320, height: 640 });
   for (const path of [...paths, '/seguranca']) {

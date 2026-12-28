@@ -7,7 +7,7 @@ export const metadata: Metadata = {
   title: { default: 'Meus cartões', template: '%s' },
   description: 'Seus cartões fidelidade no Adapter Club.',
 };
-export const viewport: Viewport = { themeColor: '#3b2a8c' };
+export const viewport: Viewport = { themeColor: '#006afd' };
 
 export default function RootLayout({ children }: { children: ReactNode }) {
   return (

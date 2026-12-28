@@ -135,7 +135,7 @@ export default function ReferralsPage() {
             )}
           </Panel>
         ) : (
-          <div className="grid justify-items-center gap-4 rounded-xl border-2 border-dashed border-line p-8 text-center">
+          <div className="grid justify-items-start gap-4 border-y border-line py-6">
             <p className="text-muted">O programa de indicações ainda não existe. Defina o que cada lado ganha e o que confirma a indicação.</p>
             {manage && <Button onClick={() => setEditing(true)}>Criar programa de indicações</Button>}
           </div>

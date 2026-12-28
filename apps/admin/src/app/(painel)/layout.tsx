@@ -1,11 +1,12 @@
 'use client';
+import type { StaticImageData } from 'next/image';
 import { type Feature, FEATURE_LABEL, type Permission } from '@club/contracts';
 import { Button, Notice } from '@club/ui';
-import { Seal } from '@club/ui/brand';
 import { api, formatDateTime } from '@club/ui/client';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { type ReactNode, useEffect, useId, useRef, useState } from 'react';
+import logo from '@/lib/adapter-logo.svg';
 import { SessionProvider, useSession } from '@/lib/session';
 
 type Item = { href: string; label: string; permission?: Permission; feature?: Feature };
@@ -59,34 +60,32 @@ function Shell({ children }: { children: ReactNode }) {
     const [box, item] = [nav.current.getBoundingClientRect(), current.getBoundingClientRect()];
     if (item.bottom > box.bottom) nav.current.scrollTop += item.bottom - box.bottom + 16;
   }, [pathname]);
+  /** O Atendimento ocupa a largura toda: a barra de busca e a conta encostam nas bordas. */
+  const wide = pathname === '/atendimento';
   const feature = NAV.find((n) => n.href !== '/' && pathname.startsWith(n.href))?.feature;
   return (
-    <div className="min-h-dvh lg:grid lg:grid-cols-[16rem_minmax(0,1fr)]">
+    <div className="min-h-dvh lg:grid lg:grid-cols-[13rem_minmax(0,1fr)]">
       <a href="#conteudo" className="sr-only focus:not-sr-only focus:absolute focus:z-10 focus:bg-paper focus:p-3">Ir para o conteúdo</a>
       <div className="border-line bg-paper max-lg:border-b lg:border-r">
         <div className="lg:sticky lg:top-0 lg:flex lg:h-dvh lg:flex-col">
-          <div className="flex items-center gap-3 px-4 py-3 lg:px-5 lg:pt-5 lg:pb-4">
-            <Seal name={active.tenantName} className="size-11 shrink-0 -rotate-6" />
-            <div className="min-w-0 flex-1">
-              <p className="line-clamp-2 font-display text-lg leading-tight font-bold break-words">{active.tenantName}</p>
-              <p className="text-sm text-muted">Adapter Club</p>
-            </div>
+          <div className="flex h-18 items-center justify-between gap-3 px-4 lg:px-5">
+            <img src={(logo as StaticImageData).src} alt="Adapter Club" className="h-11 w-auto" />
             <button type="button" aria-expanded={open} aria-controls="menu" onClick={() => setOpen(!open)} className="min-h-11 rounded-lg px-3 font-semibold ring-1 ring-field lg:hidden">Menu</button>
           </div>
           <div id="menu" className={`${open ? 'block' : 'hidden'} min-h-0 flex-1 lg:flex lg:flex-col`}>
-            <nav ref={nav} aria-label="Principal" className="grid content-start gap-4 px-2 pb-4 lg:min-h-0 lg:flex-1 lg:overflow-y-auto">
+            <nav ref={nav} aria-label="Principal" className="grid content-start pt-2 pb-4 lg:min-h-0 lg:flex-1 lg:overflow-y-auto">
               {MENU.map(({ title, items }, n) => {
                 const allowed = items.filter((i) => !i.permission || can(i.permission));
                 if (!allowed.length) return null;
                 return (
-                  <div key={title}>
-                    <p id={`${menuId}-${n}`} className="px-3 pb-1 text-sm text-muted">{title}</p>
+                  <div key={title} className="border-line py-2 not-first:border-t">
+                    <p id={`${menuId}-${n}`} className="sr-only">{title}</p>
                     <ul aria-labelledby={`${menuId}-${n}`}>
                       {allowed.map(({ href, label }) => {
                         const current = href === '/' ? pathname === '/' : pathname.startsWith(href);
                         return (
                           <li key={href}>
-                            <Link href={href} onClick={() => setOpen(false)} aria-current={current ? 'page' : undefined} className={`flex min-h-11 items-center rounded-lg px-3 lg:min-h-9 ${current ? 'bg-pad-soft font-bold text-pad' : 'font-medium hover:bg-wash'}`}>{label}</Link>
+                            <Link href={href} onClick={() => setOpen(false)} aria-current={current ? 'page' : undefined} className={`flex min-h-11 items-center px-5 leading-tight lg:min-h-9 ${current ? 'bg-ink font-semibold text-white' : 'font-medium hover:bg-wash'}`}>{label}</Link>
                           </li>
                         );
                       })}
@@ -107,6 +106,7 @@ function Shell({ children }: { children: ReactNode }) {
                   </select>
                 </label>
               )}
+              <span className="block truncate">{active.tenantName}</span>
               <span className="block truncate font-semibold">{me.name}</span>
               {me.isPlatformAdmin && <Link href="/plataforma" className="flex min-h-11 items-center underline underline-offset-4 lg:min-h-8">Administração da plataforma</Link>}
               <div className="flex flex-wrap justify-between gap-x-4">
@@ -117,7 +117,7 @@ function Shell({ children }: { children: ReactNode }) {
           </div>
         </div>
       </div>
-      <main id="conteudo" className="mx-auto w-full max-w-6xl px-4 py-6 lg:px-8 lg:py-8">
+      <main id="conteudo" className={`min-w-0 ${wide ? '[&>.mb-6]:m-4' : 'w-full max-w-6xl px-4 py-6 lg:px-8 lg:py-8'}`}>
         {active.status === 'suspended' && <div className="mb-6"><Notice tone="warn">Esta empresa está suspensa. Você pode consultar e exportar os dados, mas não registrar novas operações. {can('billing.manage') && <Link href="/assinatura">Ver assinatura</Link>}</Notice></div>}
         {active.supportUntil && (
           <div className="mb-6 grid gap-3">

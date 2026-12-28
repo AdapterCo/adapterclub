@@ -26,7 +26,7 @@ export function Sends({ filter }: { filter: Filter }) {
   const { data, error, reload } = useApi<SendReport>(`/tenant/reports/campaigns?${filter.query}`);
   if (error) return <Failure error={error} retry={reload} />;
   if (!data) return <Loading />;
-  if (!data.campaigns.length && !data.automations.length) return <p className="rounded-xl border-2 border-dashed border-line p-8 text-center text-muted">Nenhuma campanha ou automação no período.</p>;
+  if (!data.campaigns.length && !data.automations.length) return <p className="border-y border-line py-6 text-muted">Nenhuma campanha ou automação no período.</p>;
   return (
     <>
       <Panel title="Resultado do período"><Stats stats={data.total} /></Panel>

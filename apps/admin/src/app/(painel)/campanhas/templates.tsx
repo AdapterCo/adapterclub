@@ -21,7 +21,7 @@ function Editor({ template, onClose }: { template: (TemplateInput & { id?: strin
   const parsed = templateInput.safeParse(f);
   const versioned = template?.id && template.status !== 'draft';
   return (
-    <div className="grid items-start gap-6 *:min-w-0 lg:grid-cols-[minmax(0,1fr)_24rem]">
+    <div className="grid items-start gap-x-12 gap-y-8 *:min-w-0 lg:grid-cols-[minmax(0,1fr)_24rem]">
       <Panel title={template?.id ? `Editar ${template.name}` : 'Novo modelo'}>
         <form className="grid gap-5" noValidate onSubmit={(e) => {
           e.preventDefault();

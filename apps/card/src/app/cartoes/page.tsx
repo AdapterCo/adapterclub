@@ -1,6 +1,6 @@
 'use client';
 import type { CardSummary } from '@club/contracts';
-import { Badge, Button, Dialog, Failure, Loading, Notice, StampCard } from '@club/ui';
+import { Button, Dialog, Failure, Loading, Notice, StampRow, StoreCard } from '@club/ui';
 import { api, useApi } from '@club/ui/client';
 import { formatValue } from '@club/ui/money';
 import Link from 'next/link';
@@ -17,14 +17,18 @@ function Cards({ phoneCode, onSignedOut }: { phoneCode: boolean; onSignedOut: ()
       {data?.length === 0 && <p>Você ainda não participa de nenhum clube. Aponte a câmera para o QR Code de um estabelecimento, ou aproxime o celular da tag NFC, para entrar.</p>}
       {data?.map((c) => {
         const { branding, name } = c.establishment;
-        const program = c.programs[0];
         return (
-          <Link key={c.id} href={`/cartoes/${c.id}`} aria-label={`Abrir cartão de ${name}`} className="block rounded-2xl">
-            {program
-              ? <StampCard establishment={name} programName={program.name} rewardName={program.reward.name} logoUrl={branding.logoUrl} primaryColor={branding.primaryColor} secondaryColor={branding.secondaryColor} target={program.target} progress={program.progress} />
-              : <span className="block rounded-2xl bg-paper p-5 font-display text-xl font-semibold">{name}</span>}
-            {c.balances.length > 0 && <span className="mt-2 block font-medium">{c.balances.map((b) => `${b.name}: ${formatValue(b.type, b.available)}`).join(', ')}</span>}
-            {c.availableRewards > 0 && <span className="mt-2 block"><Badge tone="ok">{c.availableRewards === 1 ? '1 recompensa para usar' : `${c.availableRewards} recompensas para usar`}</Badge></span>}
+          <Link key={c.id} href={`/cartoes/${c.id}`} className="block rounded-lg">
+            <StoreCard name={name} logoUrl={branding.logoUrl} primaryColor={branding.primaryColor}>
+              {c.availableRewards > 0 && <p className="justify-self-start rounded-lg bg-gold px-3 py-1 font-semibold text-ink">{c.availableRewards === 1 ? '1 recompensa para usar' : `${c.availableRewards} recompensas para usar`}</p>}
+              {c.programs.slice(0, 1).map((p) => (
+                <div key={p.id} className="grid gap-3">
+                  <StampRow target={p.target} progress={p.progress} primaryColor={branding.primaryColor} secondaryColor={branding.secondaryColor} />
+                  <p>{p.progress} de {p.target} carimbos para {p.reward.name}</p>
+                </div>
+              ))}
+              {c.balances.length > 0 && <p className="font-semibold">{c.balances.map((b) => `${b.name}: ${formatValue(b.type, b.available)}`).join(', ')}</p>}
+            </StoreCard>
           </Link>
         );
       })}

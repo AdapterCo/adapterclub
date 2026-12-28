@@ -12,7 +12,7 @@ export default function CapturePage() {
   return (
     <>
       <PageHeader title="QR Code e NFC">Este link é permanente e abre a página de entrada do seu clube. QR Code e NFC são duas formas de abrir a mesma página.</PageHeader>
-      <div className="grid items-start gap-6 lg:grid-cols-2">
+      <div className="grid items-start gap-x-12 gap-y-8 lg:grid-cols-2">
         <Panel title="QR Code">
           <div className="grid gap-4">
             {data.publicationStatus !== 'published' && <Notice tone="warn">A página ainda não está publicada. Quem abrir o link agora verá um aviso de indisponível.</Notice>}

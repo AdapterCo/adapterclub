@@ -55,7 +55,7 @@ export function Preferences({ customer: c, editable, onChange }: Props & { edita
   const [text, setText] = useState(c.preferences);
   const [saved, setSaved] = useState(false);
   return (
-    <div className="grid items-start gap-6 *:min-w-0 lg:grid-cols-2">
+    <div className="grid items-start gap-x-12 gap-y-8 *:min-w-0 lg:grid-cols-2">
       <Panel title="Preferências do cliente">
         {editable ? (
           <form className="grid gap-3" noValidate onSubmit={(e) => { e.preventDefault(); setSaved(false); void action.run(async () => { await api('PATCH', `/tenant/customers/${c.id}`, { preferences: text }); setSaved(true); onChange(); }); }}>

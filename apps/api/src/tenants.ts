@@ -23,7 +23,7 @@ export const publishedBranding = (tx: Tx, tenantId: string) =>
 const toUnit = (u: units): Unit => ({ id: u.id, name: u.name, address: u.address, phone: u.phone, status: u.status });
 
 const initialBranding = (name: string) => ({
-  version: 1, primary_color: '#3b2a8c', secondary_color: '#f2b705', headline: `Clube de vantagens ${name}`.slice(0, 80),
+  version: 1, primary_color: '#006afd', secondary_color: '#ffc933', headline: `Clube de vantagens ${name}`.slice(0, 80),
   terms: `Os benefícios são oferecidos por ${name} e valem somente neste estabelecimento. Carimbos e recompensas não têm valor em dinheiro e não podem ser transferidos.`,
   privacy_notice: `${name} usa seu nome e telefone para identificar seu cartão e registrar suas visitas. Você pode pedir acesso, correção ou exclusão dos seus dados na área do cliente.`,
 });

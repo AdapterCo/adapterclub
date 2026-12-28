@@ -3,11 +3,13 @@ import { type ButtonHTMLAttributes, type ComponentProps, type InputHTMLAttribute
 import type { ApiFailure } from './client.ts';
 
 export { OfflineNotice } from './offline.tsx';
-export { StampCard } from './stamp-card.tsx';
+export { StampRow, StoreCard } from './stamp-card.tsx';
 
 const TONES = {
   primary: 'bg-pad text-white hover:bg-pad-deep',
   secondary: 'bg-paper text-ink ring-1 ring-inset ring-field hover:bg-pad-soft',
+  dark: 'bg-ink text-white hover:bg-ink/85',
+  gold: 'bg-gold text-ink hover:brightness-95',
   danger: 'bg-paper text-danger ring-1 ring-inset ring-danger hover:bg-danger-soft',
 };
 export const buttonClass = (tone: keyof typeof TONES = 'primary') =>
@@ -79,7 +81,7 @@ export const Badge = ({ tone = 'neutral', children }: { tone?: keyof typeof BADG
 );
 
 export const Panel = ({ title, action, children }: { title?: string; action?: ReactNode; children: ReactNode }) => (
-  <section className="rounded-xl bg-paper p-5 ring-1 ring-line">
+  <section className="border-t-2 border-ink pt-4 pb-3">
     {(title || action) && (
       <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
         {title && <h2>{title}</h2>}
@@ -90,10 +92,10 @@ export const Panel = ({ title, action, children }: { title?: string; action?: Re
   </section>
 );
 export const PageHeader = ({ title, children, action }: { title: string; children?: ReactNode; action?: ReactNode }) => (
-  <div className="mb-6 flex flex-wrap items-start justify-between gap-4">
+  <div className="mb-7 flex flex-wrap items-end justify-between gap-4">
     <div className="max-w-prose">
       <h1>{title}</h1>
-      {children && <p className="mt-1 text-muted">{children}</p>}
+      {children && <p className="mt-2 text-muted">{children}</p>}
     </div>
     {action}
   </div>

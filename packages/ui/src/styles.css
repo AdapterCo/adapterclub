@@ -1,21 +1,28 @@
-/* Tokens do Adapter Club. Referência visual: carimbo, almofada de tinta e papel-cartão. */
-@import "@fontsource-variable/bricolage-grotesque";
-@import "@fontsource-variable/instrument-sans";
+/* Tokens do Adapter Club, na identidade da Adapter: azul vivo, marinho, amarelo só para o que importa e títulos condensados em itálico. */
+@import "@fontsource/barlow/latin-400.css";
+@import "@fontsource/barlow/latin-500.css";
+@import "@fontsource/barlow/latin-600.css";
+@import "@fontsource/barlow/latin-700.css";
+@import "@fontsource/barlow-condensed/latin-700-italic.css";
 
 @theme {
-  --font-display: "Bricolage Grotesque Variable", sans-serif;
-  --font-sans: "Instrument Sans Variable", sans-serif;
+  --font-display: "Barlow Condensed", "Arial Narrow", sans-serif;
+  --font-sans: "Barlow", system-ui, sans-serif;
 
-  --color-ink: #1d1a36;
-  --color-muted: #55526e;
+  --radius-lg: 0.375rem;
+  --radius-xl: 0.375rem;
+  --radius-2xl: 0.375rem;
+
+  --color-ink: #071b3a;
+  --color-muted: #4c5e7c;
   --color-paper: #ffffff;
-  --color-wash: #eceef6;
-  --color-line: #c9cde0;
-  --color-field: #7c7f9c;
-  --color-pad: #3b2a8c;
-  --color-pad-deep: #2b1d6e;
-  --color-pad-soft: #e2defa;
-  --color-gold: #f2b705;
+  --color-wash: #eaf2ff;
+  --color-line: #cfdcf0;
+  --color-field: #6c82a3;
+  --color-pad: #006afd;
+  --color-pad-deep: #0052c7;
+  --color-pad-soft: #eaf2ff;
+  --color-gold: #ffc933;
   --color-ok: #0b6244;
   --color-ok-soft: #d8f0e4;
   --color-danger: #a4201a;
@@ -26,11 +33,13 @@
 
 @layer base {
   html { -webkit-text-size-adjust: 100%; }
-  body { background: var(--color-wash); color: var(--color-ink); font-family: var(--font-sans); line-height: 1.5; }
-  h1, h2, h3 { font-family: var(--font-display); line-height: 1.15; text-wrap: balance; }
-  h1 { font-size: 1.75rem; font-weight: 700; letter-spacing: -0.015em; }
-  h2 { font-size: 1.25rem; font-weight: 650; }
-  h3 { font-size: 1.0625rem; font-weight: 650; }
+  /* Barra presa embaixo: o campo com foco não pode ficar escondido atrás dela. */
+  html:has([data-bar]) { scroll-padding-bottom: 9rem; }
+  body { background: var(--color-paper); color: var(--color-ink); font-family: var(--font-sans); font-size: 1.0625rem; line-height: 1.5; }
+  h1, h2, h3 { font-family: var(--font-display); font-style: italic; font-weight: 700; line-height: 1; text-wrap: balance; }
+  h1 { font-size: 2.875rem; }
+  h2 { font-size: 1.75rem; }
+  h3 { font-size: 1.375rem; }
   summary { display: flex; align-items: center; gap: 0.625rem; list-style: none; }
   summary::-webkit-details-marker { display: none; }
   summary::before { content: ""; flex: none; width: 0.5rem; height: 0.5rem; border: solid currentColor; border-width: 0 2px 2px 0; transform: rotate(-45deg); transition: transform 120ms; }
@@ -41,25 +50,14 @@
 }
 
 @layer components {
+  .font-display { font-style: italic; font-weight: 700; line-height: 1; }
   /* Lista de assuntos para abrir: a seta vai para a direita. */
-  .folds { border-radius: 0.75rem; background: var(--color-paper); padding-inline: 1rem; box-shadow: 0 0 0 1px var(--color-line); }
+  .folds { border-block: 1px solid var(--color-line); }
   .folds > details + details { border-top: 1px solid var(--color-line); }
   .folds > details > summary { flex-direction: row-reverse; justify-content: space-between; padding-block: 0.75rem; }
   .folds > details[open] { padding-bottom: 1rem; }
-
-  .ticket {
-    border-radius: 0.75rem;
-    mask:
-      radial-gradient(9px at left center, #0000 96%, #000) left / 51% 100% no-repeat,
-      radial-gradient(9px at right center, #0000 96%, #000) right / 51% 100% no-repeat;
-  }
 }
 
-@keyframes stamp-press {
-  from { opacity: 0; transform: scale(1.7) rotate(var(--tilt)); }
-  60% { opacity: 1; transform: scale(0.94) rotate(var(--tilt)); }
-}
-.stamp-new { animation: stamp-press 320ms cubic-bezier(0.2, 0.9, 0.3, 1) both; }
 @media (prefers-reduced-motion: reduce) {
   *, ::before, ::after { animation: none !important; transition: none !important; }
 }

@@ -88,9 +88,9 @@ export default function RewardsPage() {
       <div className="grid gap-4">
         <Failure error={error ?? programs.error ?? units.error ?? action.error} />
         {!data && !error && <Loading />}
-        {data?.length === 0 && <p className="rounded-xl border-2 border-dashed border-line p-8 text-center text-muted">Nenhuma recompensa ainda. Comece com algo simples, como um serviço grátis.</p>}
+        {data?.length === 0 && <p className="border-y border-line py-6 text-muted">Nenhuma recompensa ainda. Comece com algo simples, como um serviço grátis.</p>}
         {data && data.length > 0 && (
-          <ul className="divide-y divide-line rounded-xl bg-paper px-5 ring-1 ring-line">
+          <ul className="divide-y divide-line border-y border-line">
             {data.map((r) => (
               <li key={r.id} className="flex flex-wrap items-center justify-between gap-4 py-4">
                 {r.imageUrl && <img src={r.imageUrl} alt="" width={64} height={64} className="size-16 rounded-lg object-cover" />}

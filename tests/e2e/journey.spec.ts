@@ -22,7 +22,8 @@ async function audit(page: Page, name: string) {
   expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth), `${name}: rolagem horizontal`).toBeLessThanOrEqual(0);
   await page.screenshot({ path: `test-results/telas/${name}.png`, fullPage: true });
 }
-const lastMessage = async (to: string) => (await (await fetch(`${API}/dev/messages?to=${encodeURIComponent(to)}`)).json()) as { code: string; link: string };
+/** O e-mail sai em segundo plano: até lá, o simulador responde com corpo vazio. */
+const lastMessage = async (to: string) => (await (await fetch(`${API}/dev/messages?to=${encodeURIComponent(to)}`)).json().catch(() => null)) as { code: string; link: string } | null;
 
 test.beforeAll(async ({ browser }) => {
   owner = await (await browser.newContext({ locale: 'pt-BR' })).newPage();
@@ -211,7 +212,7 @@ test('atendente cadastrado só vê e faz o que o perfil permite', async ({ brows
   await attendant.getByRole('button', { name: 'Enviar link' }).click();
   await expect(attendant.getByRole('heading', { name: 'Confira seu e-mail' })).toBeVisible();
   await expect.poll(async () => (await lastMessage('atendente@exemplo.test'))?.link).toContain('/redefinir-senha#');
-  await attendant.goto((await lastMessage('atendente@exemplo.test')).link);
+  await attendant.goto((await lastMessage('atendente@exemplo.test'))!.link);
   await attendant.getByLabel('Nova senha').fill('senha-trocada-456');
   await attendant.getByRole('button', { name: 'Salvar' }).click();
   await expect(attendant.getByLabel('Nova senha')).toBeHidden();

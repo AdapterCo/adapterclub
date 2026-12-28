@@ -6,10 +6,11 @@ import { Denied, useSession } from '@/lib/session';
 import { Benefits } from './benefits';
 import { Sends } from './sends';
 import { Exports } from './exports';
+import { Items } from './items';
 import { Performance, Referrals, Retention } from './performance';
 
 const localDay = (timeZone: string, daysAgo = 0) => new Intl.DateTimeFormat('en-CA', { timeZone }).format(new Date(Date.now() - daysAgo * 86_400_000));
-const VIEWS = { performance: 'Desempenho', retention: 'Retenção', benefits: 'Benefícios', referrals: 'Indicações', sends: 'Campanhas', exports: 'Exportar' };
+const VIEWS = { performance: 'Desempenho', items: 'Itens vendidos', retention: 'Retenção', benefits: 'Benefícios', referrals: 'Indicações', sends: 'Campanhas', exports: 'Exportar' };
 
 export default function ReportsPage() {
   const { active, can } = useSession();
@@ -32,6 +33,7 @@ export default function ReportsPage() {
           </SelectField>
         </div>
         {view === 'performance' && <Performance filter={filter} />}
+        {view === 'items' && <Items filter={filter} />}
         {view === 'retention' && <Retention unitId={unitId} />}
         {view === 'benefits' && <Benefits filter={filter} />}
         {view === 'referrals' && <Referrals filter={filter} />}

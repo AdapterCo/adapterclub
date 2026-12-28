@@ -57,7 +57,8 @@ export async function customerHistory(tx: Tx, customerId: string, q: z.output<ty
       SELECT r.id, coalesce(r.closed_at, r.reserved_at), 'redemption', NULL, r.status::text, NULL, g.reward_snapshot->>'name', r.unit_id
         FROM redemptions r JOIN reward_grants g ON g.id = r.grant_id WHERE r.tenant_customer_id = ${customerId}::uuid
       UNION ALL
-      SELECT c.id, c.confirmed_at, 'purchase', c.net_cents::float8, '', 'cashback', NULL, c.unit_id
+      SELECT c.id, c.confirmed_at, 'purchase', c.net_cents::float8, '', 'cashback',
+        (SELECT string_agg(i.name || CASE WHEN i.quantity > 1 THEN ' x' || i.quantity ELSE '' END, ', ' ORDER BY i.id) FROM purchase_items i WHERE i.purchase_id = c.id), c.unit_id
         FROM purchases c WHERE c.tenant_customer_id = ${customerId}::uuid AND c.confirmed_at IS NOT NULL
       UNION ALL
       SELECT f.id, f.created_at, 'refund', -f.cash_cents::float8, '', 'cashback', NULL, c.unit_id

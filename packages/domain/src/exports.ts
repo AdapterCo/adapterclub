@@ -59,13 +59,14 @@ const period = (p: { from: string; to: string }, timezone: string, column: Prism
 
 async function purchases(tx: Tx, p: Extract<StoredExport, { kind: 'purchases' }>, timezone: string): Promise<Sheet> {
   const units = p.units ? Prisma.sql`p.unit_id = ANY(${p.units}::uuid[])` : Prisma.sql`TRUE`;
-  const rows = guard(await tx.$queryRaw<{ at: Date; unit: string; id: string; customer: string; gross: number; discount: number; credit: number; net: number; refunded: number; status: string }[]>`
+  const rows = guard(await tx.$queryRaw<{ at: Date; unit: string; id: string; customer: string; gross: number; discount: number; credit: number; net: number; refunded: number; status: string; items: string | null }[]>`
     SELECT p.confirmed_at AS at, u.name AS unit, p.id, p.tenant_customer_id AS customer, p.gross_cents::float8 AS gross, p.discount_cents::float8 AS discount, p.credit_cents::float8 AS credit,
-      p.net_cents::float8 AS net, coalesce((SELECT sum(r.cash_cents) FROM refunds r WHERE r.purchase_id = p.id), 0)::float8 AS refunded, p.status::text AS status
+      p.net_cents::float8 AS net, coalesce((SELECT sum(r.cash_cents) FROM refunds r WHERE r.purchase_id = p.id), 0)::float8 AS refunded, p.status::text AS status,
+      (SELECT string_agg(i.quantity || ' x ' || i.name, '; ' ORDER BY i.id) FROM purchase_items i WHERE i.purchase_id = p.id) AS items
     FROM purchases p JOIN units u ON u.id = p.unit_id WHERE ${period(p, timezone, Prisma.sql`p.confirmed_at`)} AND ${units} ORDER BY p.confirmed_at LIMIT ${EXPORT_LIMIT + 1}`);
   return {
-    header: ['Confirmada em', 'Unidade', 'Compra', 'Cliente', 'Valor bruto (R$)', 'Desconto (R$)', 'Cashback usado (R$)', 'Valor cobrado (R$)', 'Devolvido (R$)', 'Situação'],
-    rows: rows.map((r) => [localTime(r.at, timezone), r.unit, r.id, r.customer, money(r.gross), money(r.discount), money(r.credit), money(r.net), money(r.refunded), PURCHASE_STATUS[r.status] ?? r.status]),
+    header: ['Confirmada em', 'Unidade', 'Compra', 'Cliente', 'Valor bruto (R$)', 'Desconto (R$)', 'Cashback usado (R$)', 'Valor cobrado (R$)', 'Devolvido (R$)', 'Situação', 'Itens'],
+    rows: rows.map((r) => [localTime(r.at, timezone), r.unit, r.id, r.customer, money(r.gross), money(r.discount), money(r.credit), money(r.net), money(r.refunded), PURCHASE_STATUS[r.status] ?? r.status, r.items ?? '']),
   };
 }
 

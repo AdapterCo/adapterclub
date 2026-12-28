@@ -88,7 +88,14 @@ export function summarizeValueRules(rules: ValueRules): string[] {
 }
 
 // ---------- Compras ----------
+// ---------- Serviços e produtos ----------
+export const catalogItemInput = z.object({ kind: z.enum(['service', 'product']), name: text(80, 2), priceCents: cents, eligible: z.boolean().default(true) });
+export const catalogItemStatus = z.object({ status: z.enum(['active', 'inactive']) });
+export type CatalogItem = { id: string; kind: 'service' | 'product'; name: string; priceCents: number; eligible: boolean; status: 'active' | 'inactive' };
+
+/** Com `catalogItemId`, o nome e a elegibilidade vêm do cadastro; o preço pode mudar na hora. */
 const purchaseItem = z.object({
+  catalogItemId: uuid.optional(),
   reference: text(80).optional(), name: text(120, 1), quantity: z.number().int().min(1).max(10_000), unitCents: cents, eligible: z.boolean().default(true),
 });
 export const purchaseCreate = z.object({
@@ -106,6 +113,7 @@ export const purchaseCreate = z.object({
   if (p.items && p.items.reduce((n, i) => n + i.quantity * i.unitCents, 0) > 100_000_000) ctx.addIssue({ code: 'custom', path: ['items'], message: 'Valor acima do limite' });
   if (p.items && p.ineligibleCents) ctx.addIssue({ code: 'custom', path: ['ineligibleCents'], message: 'Marque a elegibilidade em cada item' });
   if (p.grossCents !== undefined && p.ineligibleCents > p.grossCents) ctx.addIssue({ code: 'custom', path: ['ineligibleCents'], message: 'Não pode passar do valor da compra' });
+  if (p.items?.every((i) => i.unitCents === 0) && !p.couponCode) ctx.addIssue({ code: 'custom', path: ['items'], message: 'O total precisa ser maior que zero' });
   if (p.grossCents === 0 && !p.couponCode) ctx.addIssue({ code: 'custom', path: ['grossCents'], message: 'Informe um valor maior que zero' });
 });
 export const purchaseConfirm = z.object({ customerCode: z.string().trim().max(40).optional() });

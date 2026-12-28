@@ -26,11 +26,17 @@ Para trocar pontos, comece por `POST /tenant/redemptions/exchange`. Confirmaçã
 3. `POST /tenant/purchases/:id/cancel` libera a reserva.
 4. `POST /tenant/purchases/:id/refunds` registra estorno parcial (`amountCents`) ou total (sem valor). Não movimenta dinheiro.
 
+A compra leva `grossCents` ou `items`. Com `catalogItemId`, nome e elegibilidade vêm da lista (`/tenant/catalog-items`), e o preço pode mudar.
+
 Registrar compra exige `loyalty.issue`; usar cupom ou cashback, também `reward.redeem`; estornar, `loyalty.adjust`. As regras de cálculo estão na [ADR 0003](../adr/0003-pontos-cashback-cupons.md).
 
 ## Relatório `GET /tenant/reports/benefits`
 
 Por programa: emitido, usado, vencido, revertido, devolvido e ajustado no período; saldo atual dos clientes; e contas cujo saldo diverge do ledger. O filtro de unidade vale para o período. Saldos são da empresa toda, e vencimentos automáticos não têm unidade.
+
+## Relatório `GET /tenant/reports/items`
+
+Quantidade, compras, clientes e valor por item no período, antes de cupom e cashback. Compras estornadas por inteiro ficam fora; as sem itens aparecem somadas em `unitemized`. Ver a [ADR 0011](../adr/0011-servicos-e-itens.md).
 
 ## CRM, segmentos e indicações
 

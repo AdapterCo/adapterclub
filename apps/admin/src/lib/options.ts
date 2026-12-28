@@ -20,7 +20,7 @@ export const ROLE_LABEL: Record<Role, string> = {
 export const PERMISSION_LABEL: Partial<Record<Permission, string>> = {
   'tenant.manage': 'Configurar empresa e marca', 'unit.manage': 'Gerenciar unidades', 'members.manage': 'Gerenciar equipe',
   'customer.read': 'Consultar clientes', 'customer.manage': 'Editar clientes', 'loyalty.issue': 'Confirmar visitas e compras', 'loyalty.adjust': 'Ajustar saldos, estornar compras e corrigir indicações',
-  'reward.redeem': 'Fazer resgates, usar cupons e cashback', 'campaign.manage': 'Programas, recompensas, cupons, segmentos, indicações, campanhas e automações', 'integration.manage': 'Conectar o WhatsApp', 'report.read': 'Ver relatórios', 'audit.read': 'Ver auditoria',
+  'reward.redeem': 'Fazer resgates, usar cupons e cashback', 'campaign.manage': 'Serviços e produtos, programas, recompensas, cupons, segmentos, indicações, campanhas e automações', 'integration.manage': 'Conectar o WhatsApp', 'report.read': 'Ver relatórios', 'audit.read': 'Ver auditoria',
 };
 
 export const REWARD_KIND: Record<string, string> = {

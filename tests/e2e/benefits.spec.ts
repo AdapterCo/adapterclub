@@ -101,7 +101,7 @@ test('compra de R$ 100,00 gera 100 pontos e R$ 5,00 no cartão do cliente', asyn
   await send(owner, ADMIN, 'POST', `/tenant/customers/${cardId}/confirm`, { customerCode: code });
 
   await find();
-  await owner.getByRole('button', { name: 'Registrar compra' }).click();
+  await owner.getByRole('button', { name: 'Registrar atendimento' }).click();
   await owner.getByLabel('Valor da compra, em reais').fill('100,00');
   await owner.getByRole('button', { name: 'Revisar compra' }).click();
   await expect(dialog().getByText('Pontos: +100 pontos')).toBeVisible();
@@ -122,7 +122,7 @@ test('compra de R$ 100,00 gera 100 pontos e R$ 5,00 no cartão do cliente', asyn
 
 test('cupom e cashback na mesma compra; corrigir libera a reserva', async () => {
   await find();
-  await owner.getByRole('button', { name: 'Registrar compra' }).click();
+  await owner.getByRole('button', { name: 'Registrar atendimento' }).click();
   await owner.getByLabel('Valor da compra, em reais').fill('20');
   await owner.getByLabel('Código do cupom (opcional)').fill('bemvindo');
   await owner.getByRole('button', { name: 'Usar R$ 5,00' }).click();
@@ -175,4 +175,45 @@ test('estorno reverte o benefício, mostra o que falta compensar e fecha no rela
   await customer.reload();
   await expect(customer.getByText(/a compensar por uma compra devolvida/).first()).toBeVisible();
   await audit(customer, 'cliente-cartao-debito');
+});
+
+test('serviços da lista: um atendimento registra itens, valor e aparece no relatório', async () => {
+  await owner.goto(`${ADMIN}/servicos`);
+  for (const [name, price] of [['Café coado', '8,00'], ['Bolo do dia', '12,50']] as const) {
+    await owner.getByRole('button', { name: 'Cadastrar item' }).click();
+    await owner.getByLabel('Nome').fill(name);
+    await owner.getByLabel('Preço em reais').fill(price);
+    if (name === 'Bolo do dia') await audit(owner, 'painel-servico-editor');
+    await owner.getByRole('button', { name: 'Salvar item' }).click();
+    await expect(owner.getByRole('heading', { name })).toBeVisible();
+  }
+  await audit(owner, 'painel-servicos');
+
+  await find();
+  await owner.getByRole('button', { name: 'Registrar atendimento' }).click();
+  await dialog().getByRole('button', { name: /^Café coado/ }).click();
+  await dialog().getByRole('button', { name: /^Café coado/ }).click();
+  await dialog().getByRole('button', { name: /^Bolo do dia/ }).click();
+  await dialog().getByLabel('Preço de Bolo do dia, em reais').fill('10');
+  await expect(dialog().getByText('R$ 26,00', { exact: true })).toBeVisible();
+  await audit(owner, 'painel-atendimento-itens');
+  await dialog().getByRole('button', { name: 'Tirar um Café coado' }).click();
+  await expect(dialog().getByText('R$ 18,00', { exact: true })).toBeVisible();
+  await dialog().getByRole('button', { name: 'Revisar compra' }).click();
+  await expect(dialog().getByRole('term').filter({ hasText: 'Bolo do dia' })).toBeVisible();
+  await audit(owner, 'painel-atendimento-revisao-itens');
+  await dialog().getByRole('button', { name: 'Confirmar compra paga' }).click();
+  await expect(owner.getByText('Compra confirmada: R$ 18,00.')).toBeVisible();
+
+  await owner.goto(`${ADMIN}/relatorios`);
+  await owner.getByRole('button', { name: 'Itens vendidos' }).click();
+  await expect(owner.getByRole('row', { name: /Bolo do dia.*R\$ 10,00/ })).toBeVisible();
+  await audit(owner, 'painel-relatorio-itens');
+  await customer.reload();
+  await expect(customer.getByText('Compra confirmada: Café coado, Bolo do dia (R$ 18,00)')).toBeVisible();
+  await owner.goto(`${ADMIN}/clientes`);
+  await owner.getByRole('link', { name: 'Bia Fictícia' }).click();
+  await owner.getByRole('button', { name: 'Benefícios' }).click();
+  await expect(owner.getByText('Café coado, Bolo do dia', { exact: true })).toBeVisible();
+  await audit(owner, 'painel-cliente-compras-itens');
 });

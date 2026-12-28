@@ -2,7 +2,7 @@
 import { Body, Controller, Get, HttpCode, Inject, Param, Post, Query, Res } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
 import {
-  exportCreate, type ExportJob, overviewQuery, type PerformanceNumbers, type PerformanceReport, type ReferralReport, retentionQuery, type RetentionReport,
+  exportCreate, type ExportJob, type ItemsReport, overviewQuery, type PerformanceNumbers, type PerformanceReport, type ReferralReport, retentionQuery, type RetentionReport,
 } from '@club/contracts';
 import { Db, type export_jobs, Prisma, type Tx } from '@club/db';
 import { runExport } from '@club/domain';
@@ -63,6 +63,27 @@ export class OperationalReportsController {
           UNION ALL SELECT p.source, false, r.cash_cents FROM refunds r JOIN (SELECT id AS pid, source FROM purchases WHERE ${unit}) p ON p.pid = r.purchase_id WHERE r.created_at >= ${start} AND r.created_at < ${end}
         ) o LEFT JOIN integrations i ON o.source = 'integration:' || i.id GROUP BY i.id, i.name ORDER BY 3 DESC`;
       return { origins, current: await this.numbers(tx, start!, end!, unit, wholeCompany), previous: await this.numbers(tx, p!.previous, start!, unit, wholeCompany), units };
+    });
+  }
+
+  @Staff('report.read') @Doc('Serviços e produtos vendidos no período', { query: overviewQuery })
+  @Get('items')
+  async items(@Ctx() ctx: TenantCtx, @Query(new Zod(overviewQuery)) q: z.output<typeof overviewQuery>): Promise<ItemsReport> {
+    const unit = unitFilter(ctx, q.unitId);
+    return this.db.tenant(ctx.tenantId, async (tx) => {
+      const { start, end } = await dayWindow(tx, q.from, q.to, ctx.timezone);
+      const sold = Prisma.sql`(SELECT id, tenant_customer_id, gross_cents, status FROM purchases WHERE confirmed_at >= ${start} AND confirmed_at < ${end} AND status <> 'refunded' AND ${unit})`;
+      // Junta pelo nome: "Corte" vindo do PDV e "corte" da lista são o mesmo item.
+      const items = await tx.$queryRaw<ItemsReport['items']>`
+        SELECT coalesce(max(c.name), min(i.name)) AS name, max(c.kind::text) AS kind, sum(i.quantity)::float8 AS quantity, count(DISTINCT s.id)::int AS purchases,
+          count(DISTINCT s.tenant_customer_id)::int AS customers, sum(i.quantity * i.unit_cents)::float8 AS "grossCents"
+        FROM ${sold} s JOIN purchase_items i ON i.purchase_id = s.id LEFT JOIN catalog_items c ON c.id = i.catalog_item_id
+        GROUP BY lower(trim(coalesce(c.name, i.name))) ORDER BY 6 DESC, 3 DESC, 1 LIMIT 200`;
+      const [rest] = await tx.$queryRaw<{ purchases: number; grossCents: number; partial: number }[]>`
+        SELECT count(*) FILTER (WHERE NOT itemized)::int AS purchases, coalesce(sum(gross_cents) FILTER (WHERE NOT itemized), 0)::float8 AS "grossCents",
+          count(*) FILTER (WHERE itemized AND status = 'partially_refunded')::int AS partial
+        FROM (SELECT s.*, EXISTS (SELECT 1 FROM purchase_items i WHERE i.purchase_id = s.id) AS itemized FROM ${sold} s) x`;
+      return { items, unitemized: { purchases: rest!.purchases, grossCents: rest!.grossCents }, partialRefunds: rest!.partial };
     });
   }
 

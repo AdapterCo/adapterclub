@@ -77,6 +77,7 @@ export function Purchases({ customerId, onChange }: { customerId: string; onChan
             <div>
               <strong>{formatCents(p.netCents)}</strong> <Badge tone={STATUS[p.status].tone}>{STATUS[p.status].label}</Badge>
               <span className="block text-sm text-muted">{p.unit.name}, {formatDateTime(p.confirmedAt ?? p.createdAt, active.timezone)}</span>
+              {p.items.length > 0 && <span className="block">{p.items.map((i) => `${i.quantity > 1 ? `${i.quantity} x ` : ''}${i.name}`).join(', ')}</span>}
               {(p.discountCents > 0 || p.creditCents > 0) && <span className="block text-sm text-muted">De {formatCents(p.grossCents)}{p.discountCents > 0 && `, cupom ${formatCents(p.discountCents)}`}{p.creditCents > 0 && `, cashback ${formatCents(p.creditCents)}`}</span>}
               {p.refundedCents > 0 && <span className="block text-sm text-muted">Estornado: {formatCents(p.refundedCents)}</span>}
             </div>

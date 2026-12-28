@@ -11,8 +11,10 @@ if (env.APP_ENV !== 'development' && env.APP_ENV !== 'test') throw new Error('Se
 
 const PASSWORD = 'senha-ficticia-123';
 const SHOPS = [
-  { name: 'Barbearia Exemplo', slug: 'barbearia', segment: 'Barbearia', units: ['Centro', 'Bairro Alto'], reward: 'Corte grátis', target: 10, primary: '#1f4d3a', secondary: '#f2b705', phone: 9000 },
-  { name: 'Café Modelo', slug: 'cafe', segment: 'Cafeteria', units: ['Praça', 'Estação'], reward: 'Café e pão de queijo', target: 8, primary: '#8a3324', secondary: '#ffd9a0', phone: 9100 },
+  { name: 'Barbearia Exemplo', slug: 'barbearia', segment: 'Barbearia', units: ['Centro', 'Bairro Alto'], reward: 'Corte grátis', target: 10, primary: '#1f4d3a', secondary: '#f2b705', phone: 9000,
+    items: [['service', 'Corte', 4_500], ['service', 'Barba', 3_000], ['product', 'Pomada', 3_500]] },
+  { name: 'Café Modelo', slug: 'cafe', segment: 'Cafeteria', units: ['Praça', 'Estação'], reward: 'Café e pão de queijo', target: 8, primary: '#8a3324', secondary: '#ffd9a0', phone: 9100,
+    items: [['product', 'Café coado', 800], ['product', 'Pão de queijo', 700], ['product', 'Bolo do dia', 1_250]] },
 ];
 const PEOPLE = [['Ana Fictícia', 3], ['Bruno Fictício', 0], ['Carla Fictícia', 7], ['Davi Fictício', 12]] as const;
 
@@ -63,6 +65,8 @@ try {
       const points = await owner('POST', '/tenant/programs', { type: 'points', name: 'Pontos', rules: { ...DEFAULT_POINTS_RULES, allowStacking: true } });
       const cashback = await owner('POST', '/tenant/programs', { type: 'cashback', name: 'Cashback', rules: { ...DEFAULT_CASHBACK_RULES, allowStacking: true } });
       for (const { id } of [program, points, cashback]) await owner('POST', `/tenant/programs/${id}/publish`);
+      const items: Json[] = [];
+      for (const [kind, name, priceCents] of shop.items) items.push(await owner('POST', '/tenant/catalog-items', { kind, name, priceCents }));
       await owner('POST', '/tenant/rewards', { kind: 'product', name: 'Brinde da casa', pointsProgramId: points.id, pointsCost: 50, stock: 20 });
       const coupon = await owner('POST', '/tenant/coupons', {
         name: 'Boas-vindas', mode: 'public', code: 'BEMVINDO10', startsOn: null, endsOn: null, maxUses: 100, rules: { ...DEFAULT_COUPON_RULES, minPurchaseCents: 2_000 },
@@ -126,7 +130,7 @@ try {
         if (!stamps) continue;
         await owner('POST', '/tenant/visits', { customerId: cardId, unitId: units[i % units.length]!.id });
         await owner('POST', '/tenant/loyalty/adjustments', { customerId: cardId, programId: program.id, unitId: units[0]!.id, quantity: stamps - 1, reason: 'Saldo inicial fictício' });
-        const purchase = await owner('POST', '/tenant/purchases', { customerId: cardId, unitId: units[0]!.id, grossCents: 5_000 + i * 2_500 });
+        const purchase = await owner('POST', '/tenant/purchases', { customerId: cardId, unitId: units[0]!.id, items: [items[0]!, items[1 + (i % 2)]!].map((x) => ({ catalogItemId: x.id, name: x.name, quantity: 1, unitCents: x.priceCents })) });
         await owner('POST', `/tenant/purchases/${purchase.id}/confirm`, {});
       }
       console.log(`${shop.name}: ${url}`);

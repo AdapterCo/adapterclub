@@ -23,6 +23,11 @@ enum publication_status {
   paused
 }
 
+enum catalog_item_kind {
+  service
+  product
+}
+
 enum active_status {
   active
   inactive
@@ -194,11 +199,12 @@ model tenants {
   created_at         DateTime           @default(now()) @db.Timestamptz(3)
   updated_at         DateTime           @default(now()) @updatedAt @db.Timestamptz(3)
 
-  branding     tenant_branding[]
-  units        units[]
-  memberships  memberships[]
-  customers    tenant_customers[]
-  subscription subscriptions?
+  branding      tenant_branding[]
+  units         units[]
+  memberships   memberships[]
+  customers     tenant_customers[]
+  catalog_items catalog_items[]
+  subscription  subscriptions?
 }
 
 model tenant_branding {
@@ -811,17 +817,39 @@ model purchases {
   @@index([status, expires_at])
 }
 
-model purchase_items {
-  id          String  @id @default(uuid(7)) @db.Uuid
-  tenant_id   String  @db.Uuid
-  purchase_id String  @db.Uuid
-  reference   String?
+/// Serviços e produtos que a loja vende. Nome único por empresa, sem diferenciar maiúsculas (índice no banco).
+model catalog_items {
+  id          String            @id @default(uuid(7)) @db.Uuid
+  tenant_id   String            @db.Uuid
+  kind        catalog_item_kind
   name        String
-  quantity    Int
-  unit_cents  BigInt
-  eligible    Boolean
+  price_cents BigInt
+  /// Gera e aceita pontos, cashback e cupom.
+  eligible    Boolean           @default(true)
+  status      active_status     @default(active)
+  created_at  DateTime          @default(now()) @db.Timestamptz(3)
+  updated_at  DateTime          @default(now()) @updatedAt @db.Timestamptz(3)
 
-  purchase purchases @relation(fields: [tenant_id, purchase_id], references: [tenant_id, id], onDelete: Restrict)
+  tenant tenants          @relation(fields: [tenant_id], references: [id], onDelete: Restrict)
+  sold   purchase_items[]
+
+  @@unique([tenant_id, id])
+}
+
+model purchase_items {
+  id              String  @id @default(uuid(7)) @db.Uuid
+  tenant_id       String  @db.Uuid
+  purchase_id     String  @db.Uuid
+  reference       String?
+  name            String
+  quantity        Int
+  unit_cents      BigInt
+  eligible        Boolean
+  /// Nulo quando veio de integração ou foi digitado na hora.
+  catalog_item_id String? @db.Uuid
+
+  purchase     purchases      @relation(fields: [tenant_id, purchase_id], references: [tenant_id, id], onDelete: Restrict)
+  catalog_item catalog_items? @relation(fields: [tenant_id, catalog_item_id], references: [tenant_id, id], onDelete: Restrict)
 
   @@index([purchase_id])
 }

@@ -73,6 +73,7 @@ export default function AttendancePage() {
   const done = (text: string | null) => { setMessage(text); void visit.run(() => refresh(customer!.id)); };
   const settled = (updated: AttendanceCustomer, text: string) => { setCustomer(updated); setMessage(text); };
   const unit = active.units.find((u) => u.id === unitId);
+  const visited = Boolean(receipt || bought?.stamps.length);
   const available = customer?.grants.filter((g) => g.status === 'available') ?? [];
 
   return (
@@ -116,13 +117,12 @@ export default function AttendancePage() {
                   : <Notice tone="warn">Este cliente ainda não foi confirmado e não pode usar benefícios.</Notice>)}
                 {can('loyalty.issue') && unit && (
                   <div className="flex flex-wrap items-center gap-3">
-                    {receipt
-                      ? <Button tone="secondary" onClick={() => { setCustomer(null); setReceipt(null); setBought(null); }}>Atender outro cliente</Button>
-                      : <Button busy={visit.busy} disabled={customer.status !== 'active'} onClick={() => void confirmVisit()}>Confirmar visita em {unit.name}</Button>}
+                    {(receipt || bought) && <Button onClick={() => { setCustomer(null); setReceipt(null); setBought(null); }}>Atender outro cliente</Button>}
                     {customer.status === 'active' && (
-                      <PurchaseDialog key={customer.id} customer={customer} unitId={unitId}
+                      <PurchaseDialog key={customer.id} customer={customer} unitId={unitId} unitName={unit.name} visited={visited} again={Boolean(receipt || bought)}
                         onDone={(result) => { if (result) setBought(result); done(null); }} />
                     )}
+                    {!visited && customer.status === 'active' && <Button tone="secondary" busy={visit.busy} onClick={() => void confirmVisit()}>{customer.programs.length ? 'Só carimbar, sem valor' : 'Só registrar a visita'}</Button>}
                   </div>
                 )}
                 {available.length > 0 && (

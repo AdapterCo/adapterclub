@@ -104,6 +104,21 @@ export class PurchasesService {
     return this.db.tenant(ctx.tenantId, (tx) => idempotent(tx, ctx.tenantId, ctx.actor, 'purchase', key, body, () => this.createIn(tx, ctx, body)));
   }
 
+  /** Item da lista: nome e elegibilidade valem os do cadastro, não os enviados. Preço diferente fica na auditoria. */
+  private async resolveItems(tx: Tx, sent: z.output<typeof purchaseCreate>['items']) {
+    const ids = [...new Set(sent?.flatMap((i) => i.catalogItemId ?? []))];
+    const known = ids.length ? await tx.catalog_items.findMany({ where: { id: { in: ids } } }) : [];
+    const repriced: { item: string; fromCents: number; toCents: number }[] = [];
+    const items = sent?.map((i, n) => {
+      if (!i.catalogItemId) return i;
+      const item = known.find((k) => k.id === i.catalogItemId);
+      if (item?.status !== 'active') throw invalid(`items.${n}`, 'Este item não está mais na lista. Atualize a página.');
+      if (Number(item.price_cents) !== i.unitCents) repriced.push({ item: item.id, fromCents: Number(item.price_cents), toCents: i.unitCents });
+      return { ...i, name: item.name, eligible: item.eligible };
+    });
+    return { items, repriced };
+  }
+
   /** Parte transacional, também usada pelas integrações. */
   async createIn(tx: Tx, ctx: TenantCtx, body: z.output<typeof purchaseCreate>, origin?: Origin): Promise<PurchaseView> {
     await this.attendance.activeUnit(tx, ctx, body.unitId);
@@ -111,9 +126,10 @@ export class PurchasesService {
     if (body.couponCode || body.cashback) this.attendance.requireConfirmed(customer);
     await releaseStale(tx, customer.id);
 
-    const total = (eligible: boolean) => body.items!.filter((i) => i.eligible || !eligible).reduce((n, i) => n + i.quantity * i.unitCents, 0);
-    const gross = body.items ? total(false) : body.grossCents!;
-    const eligible = body.items ? total(true) : gross - body.ineligibleCents;
+    const { items, repriced } = await this.resolveItems(tx, body.items);
+    const total = (eligible: boolean) => items!.filter((i) => i.eligible || !eligible).reduce((n, i) => n + i.quantity * i.unitCents, 0);
+    const gross = items ? total(false) : body.grossCents!;
+    const eligible = items ? total(true) : gross - body.ineligibleCents;
     const coupon = body.couponCode ? await validateCoupon(tx, { code: body.couponCode, customerId: customer.id, unitId: body.unitId, eligibleCents: eligible, timezone: ctx.timezone }) : null;
     const discount = coupon?.discount ?? 0;
     let expires = new Date(Date.now() + RESERVATION_MINUTES * 60_000);
@@ -142,10 +158,10 @@ export class PurchasesService {
         created_by: ctx.staffId, expires_at: expires, ...(origin && { source: origin.source, external_id: origin.externalId }),
       },
     });
-    if (body.items) {
+    if (items) {
       await tx.purchase_items.createMany({
-        data: body.items.map((i) => ({
-          tenant_id: ctx.tenantId, purchase_id: purchase.id, reference: i.reference ?? null, name: i.name, quantity: i.quantity, unit_cents: i.unitCents, eligible: i.eligible,
+        data: items.map((i) => ({
+          tenant_id: ctx.tenantId, purchase_id: purchase.id, reference: i.reference ?? null, name: i.name, quantity: i.quantity, unit_cents: i.unitCents, eligible: i.eligible, catalog_item_id: i.catalogItemId ?? null,
         })),
       });
     }
@@ -165,7 +181,7 @@ export class PurchasesService {
     }
     await audit(tx, ctx.actor, {
       tenantId: ctx.tenantId, action: 'purchase.opened', resource: 'purchases', resourceId: purchase.id,
-      data: { customerId: customer.id, unitId: body.unitId, grossCents: gross, discountCents: discount, creditCents: used },
+      data: { customerId: customer.id, unitId: body.unitId, grossCents: gross, discountCents: discount, creditCents: used, ...(repriced.length && { repriced }) },
     });
     return this.view(tx, purchase.id, ctx.timezone);
   }

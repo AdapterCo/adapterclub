@@ -370,6 +370,10 @@ Por decisão do proprietário, o cliente entra sem código por mensagem e a equi
 
 Os testes também mostraram que a atualização das carteiras comparava o relógio do banco com o do Node. Com milissegundos de diferença, um cartão podia esperar a passada seguinte. Agora usa só o do banco. Verificação local: lint, tipos, build, 283 testes (1 pulado por falta de Redis) e 42 jornadas no Chromium. Firefox, WebKit e o ensaio do deploy só rodam no CI.
 
+### Serviços e itens no atendimento, em 27/12/2026
+
+A pedido do proprietário, a equipe registra o que o cliente consumiu. Ver a [ADR 0011](adr/0011-servicos-e-itens.md). Migration `20261227000010_catalog_items`; testes em `catalog-items.test.ts`, `benefits.spec.ts` e `journey.spec.ts`. Verificação local: lint, tipos, build, 287 testes (1 pulado por falta de Redis), 44 jornadas no Chromium e dados de exemplo em banco vazio. Firefox, WebKit e o ensaio do deploy só rodam no CI.
+
 ### Não executado
 
 - NFC, câmera, Safari e leitores de tela em aparelhos reais.

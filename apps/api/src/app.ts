@@ -17,7 +17,7 @@ import { AutomationsController } from './automations.ts';
 import { AttendanceController, AttendanceService } from './attendance.ts';
 import { CustomerAuthController, StaffAuthController } from './auth.ts';
 import { CampaignsController, SendReportController } from './campaigns.ts';
-import { ProgramsController, RewardsController } from './catalog.ts';
+import { CatalogItemsController, ProgramsController, RewardsController } from './catalog.ts';
 import { cloudflareClientIp } from './client-ip.ts';
 import { ApiException, ENV, type Env } from './core.ts';
 import { CouponsController } from './coupons.ts';
@@ -74,7 +74,7 @@ export async function createApp(env: Env) {
 
   @Module({
     controllers: [
-      StaffAuthController, CustomerAuthController, TenantsController, MembersController, RewardsController, ProgramsController,
+      StaffAuthController, CustomerAuthController, TenantsController, MembersController, CatalogItemsController, RewardsController, ProgramsController,
       DevicesController, AttendanceController, PurchasesController, CouponsController, PublicController, MeController, ReportsController, OperationalReportsController, ExportsController,
       TagsController, SegmentsController, CustomerCrmController, PrivacyController, AlertsController, ReferralsController,
       MessagingController, TemplatesController, CustomerMessagesController, CampaignsController, AutomationsController, SendReportController, WebhooksController,

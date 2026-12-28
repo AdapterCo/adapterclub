@@ -1,15 +1,18 @@
 'use client';
-import { type AttendanceCustomer, formatCents, inScope, type PurchaseConfirmed, type PurchaseView } from '@club/contracts';
-import { Button, Checkbox, Dialog, Failure, Notice, SelectField, TextField } from '@club/ui';
-import { api, formatDate, useAction, useIdempotencyKey } from '@club/ui/client';
+import { type AttendanceCustomer, type CatalogItem, formatCents, inScope, type PurchaseConfirmed, type PurchaseView } from '@club/contracts';
+import { Button, Checkbox, Dialog, Failure, Loading, Notice, SelectField, TextField } from '@club/ui';
+import { api, formatDate, useAction, useApi, useIdempotencyKey } from '@club/ui/client';
 import { formatValue, HundredthsField } from '@club/ui/money';
+import Link from 'next/link';
 import { useState } from 'react';
 import { useSession } from '@/lib/session';
+import { type CartLine, cartTotal, ItemPicker } from './items';
 
 export function PurchaseSummary({ purchase: p }: { purchase: PurchaseView }) {
   const line = 'flex justify-between gap-4';
   return (
     <dl className="grid gap-1">
+      {p.items.map((i, n) => <div key={n} className={`${line} text-muted`}><dt>{i.quantity > 1 && `${i.quantity} x `}{i.name}</dt><dd>{formatCents(i.quantity * i.unitCents)}</dd></div>)}
       <div className={line}><dt>Valor da compra</dt><dd>{formatCents(p.grossCents)}</dd></div>
       {p.coupon && <div className={line}><dt>Cupom {p.coupon.code}: {p.coupon.description}</dt><dd>{p.discountCents > 0 ? `-${formatCents(p.discountCents)}` : 'Entregar ao cliente'}</dd></div>}
       {p.creditCents > 0 && <div className={line}><dt>Pago com cashback</dt><dd>-{formatCents(p.creditCents)}</dd></div>}
@@ -30,30 +33,43 @@ export function PurchaseReceipt({ result: { purchase: p, stamps } }: { result: P
   );
 }
 
-export function PurchaseDialog({ customer, unitId, onDone }: { customer: AttendanceCustomer; unitId: string; onDone: (result: PurchaseConfirmed | null) => void }) {
+/** `visited`: a visita deste atendimento já foi registrada, então o carimbo começa desligado. */
+export function PurchaseDialog({ customer, unitId, unitName, visited, again, onDone }: { customer: AttendanceCustomer; unitId: string; unitName: string; visited: boolean; again: boolean; onDone: (result: PurchaseConfirmed | null) => void }) {
   const { can } = useSession();
   const [open, setOpen] = useState(false);
   const [purchase, setPurchase] = useState<PurchaseView | null>(null);
-  const [gross, setGross] = useState<number | null>(null);
+  const list = useApi<CatalogItem[]>(open ? '/tenant/catalog-items' : null);
+  const items = list.data?.filter((i) => i.status === 'active');
+  const [cart, setCart] = useState<CartLine[]>([]);
+  const [valueOnly, setValueOnly] = useState(false);
+  const byItems = !valueOnly && Boolean(items?.length);
+  const [typed, setTyped] = useState<number | null>(null);
   const [ineligible, setIneligible] = useState<number | null>(null);
   const [coupon, setCoupon] = useState('');
   const [credit, setCredit] = useState<number | null>(null);
   const cashbacks = can('reward.redeem') ? customer.balances.filter((b) => b.type === 'cashback' && b.available > 0 && inScope(b.redemptionUnits, unitId)) : [];
   const [programId, setProgramId] = useState('');
-  const [visit, setVisit] = useState(false);
+  const [stamp, setStamp] = useState<boolean | null>(null);
+  const visit = customer.programs.length > 0 && (stamp ?? !visited);
   const [code, setCode] = useState('');
   const action = useAction();
   const keys = useIdempotencyKey();
   const cashback = cashbacks.find((b) => b.id === programId) ?? cashbacks[0];
-  const invalid = [gross, ineligible, credit].some((n) => Number.isNaN(n)) || gross === null || (gross === 0 && !coupon.trim());
+  const prices = byItems ? cart.map((l) => l.unitCents) : [typed, ineligible];
+  const gross = byItems ? (cart.length ? cartTotal(cart) : null) : typed;
+  const eligible = byItems ? cartTotal(cart, true) : Math.max(0, (typed ?? 0) - (ineligible ?? 0));
+  const invalid = [...prices, credit].some((n) => Number.isNaN(n)) || (byItems && prices.includes(null)) || gross === null || (gross === 0 && !coupon.trim());
   // Estimativa antes do cupom; a API recalcula e tem a palavra final.
-  const most = cashback && gross ? Math.min(cashback.available, Math.floor((Math.max(0, gross - (ineligible ?? 0)) * (cashback.maxUseBps ?? 10_000)) / 10_000)) : 0;
+  const most = cashback && gross ? Math.min(cashback.available, Math.floor((eligible * (cashback.maxUseBps ?? 10_000)) / 10_000)) : 0;
   const send = <T,>(path: string, body: unknown) => api<T>('POST', path, body, keys.keyFor(path + JSON.stringify(body)));
   const reset = () => {
     keys.done();
     setOpen(false);
     setPurchase(null);
-    setGross(null);
+    setCart([]);
+    setTyped(null);
+    setValueOnly(false);
+    setStamp(null);
     setIneligible(null);
     setCoupon('');
     setCredit(null);
@@ -63,7 +79,8 @@ export function PurchaseDialog({ customer, unitId, onDone }: { customer: Attenda
 
   const review = () => action.run(async () => {
     setPurchase(await send<PurchaseView>('/tenant/purchases', {
-      customerId: customer.id, unitId, grossCents: gross, ineligibleCents: ineligible ?? 0, registerVisit: visit,
+      customerId: customer.id, unitId, registerVisit: visit,
+      ...(byItems ? { items: cart.map((l) => ({ catalogItemId: l.item.id, name: l.item.name, quantity: l.quantity, unitCents: l.unitCents })) } : { grossCents: typed, ineligibleCents: ineligible ?? 0 }),
       ...(coupon.trim() && { couponCode: coupon.trim() }), ...(cashback && credit && { cashback: { programId: cashback.id, amountCents: credit } }),
     }));
     keys.done();
@@ -88,12 +105,21 @@ export function PurchaseDialog({ customer, unitId, onDone }: { customer: Attenda
 
   return (
     <>
-      <Button onClick={() => setOpen(true)}>Registrar compra</Button>
-      <Dialog title={purchase ? 'Confira antes de cobrar' : 'Registrar compra'} open={open} onClose={close}>
+      <Button tone={again ? 'secondary' : 'primary'} onClick={() => setOpen(true)}>Registrar atendimento</Button>
+      <Dialog title={purchase ? 'Confira antes de cobrar' : `Registrar atendimento em ${unitName}`} open={open} onClose={close}>
         {!purchase ? (
           <form className="grid gap-4" noValidate onSubmit={(e) => { e.preventDefault(); if (!invalid) void review(); }}>
-            <HundredthsField label="Valor da compra, em reais" value={gross} onChange={setGross} error={action.field('grossCents')} />
-            <HundredthsField label="Parte sem benefício (opcional)" value={ineligible} onChange={setIneligible} error={action.field('ineligibleCents')} hint="Produtos que não geram nem aceitam benefícios." />
+            {!list.data && !list.error && <Loading />}
+            {list.error && <Failure error={list.error} retry={list.reload} />}
+            {byItems && <ItemPicker items={items!} cart={cart} onChange={setCart} errorAt={(n) => action.field(`items.${n}`) ?? action.field(`items.${n}.unitCents`)} />}
+            {!byItems && (list.data || list.error) && (
+              <>
+                <HundredthsField label="Valor da compra, em reais" value={typed} onChange={setTyped} error={action.field('grossCents')} />
+                <HundredthsField label="Parte sem benefício (opcional)" value={ineligible} onChange={setIneligible} error={action.field('ineligibleCents')} hint="Produtos que não geram nem aceitam benefícios." />
+              </>
+            )}
+            {items && items.length > 0 && <Button tone="secondary" className="justify-self-start" onClick={() => { setValueOnly(!valueOnly); setCredit(null); }}>{valueOnly ? 'Escolher da lista' : 'Digitar só o valor'}</Button>}
+            {items?.length === 0 && <p className="text-sm text-muted">Para saber o que cada cliente consome, {can('campaign.manage') ? <Link href="/servicos">cadastre seus serviços e produtos</Link> : 'peça a um responsável para cadastrar os serviços e produtos'}.</p>}
             {can('reward.redeem') && (
               <>
                 {customer.coupons.length > 0 && (
@@ -116,7 +142,7 @@ export function PurchaseDialog({ customer, unitId, onDone }: { customer: Attenda
                 {most >= cashback.minRedeem && <Button tone="secondary" className="justify-self-start" onClick={() => setCredit(most)}>Usar {formatCents(most)}</Button>}
               </div>
             )}
-            {customer.programs.length > 0 && <Checkbox label="Registrar também a visita" checked={visit} onChange={(e) => setVisit(e.target.checked)} hint="Conta para o cartão de carimbos. Deixe desligado se a visita já foi confirmada." />}
+            {customer.programs.length > 0 && <Checkbox label="Dar o carimbo da visita" checked={visit} onChange={(e) => setStamp(e.target.checked)} hint={visited ? 'O carimbo deste atendimento já foi dado.' : 'Desligue se o cliente já recebeu o carimbo desta visita.'} />}
             <Failure error={action.error} />
             <div className="flex flex-wrap justify-end gap-3">
               <Button tone="secondary" disabled={action.busy} onClick={close}>Cancelar</Button>

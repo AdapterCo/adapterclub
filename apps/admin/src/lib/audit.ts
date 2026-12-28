@@ -30,6 +30,8 @@ const ACTION: Record<string, string> = {
   'segment.updated': 'Segmento alterado',
   'program.created': 'Programa criado',
   'program.published': 'Programa publicado',
+  'catalog_item.created': 'Serviço ou produto cadastrado',
+  'catalog_item.updated': 'Serviço ou produto alterado',
   'reward.created': 'Recompensa criada',
   'reward.updated': 'Recompensa alterada',
   'reward.image_updated': 'Imagem da recompensa alterada',

@@ -3,10 +3,10 @@ import { Body, Controller, Get, HttpCode, Inject, Param, Patch, Post, UploadedFi
 import { FileInterceptor } from '@nestjs/platform-express';
 import { ApiTags } from '@nestjs/swagger';
 import {
-  type CatalogReward, type Program, programInput, programPause, type Reward, rewardInput, rewardStatus, type StampRules, summarizeStampRules, summarizeValueRules, type UnitScope,
+  type CatalogItem, catalogItemInput, catalogItemStatus, type CatalogReward, type Program, programInput, programPause, type Reward, rewardInput, rewardStatus, type StampRules, summarizeStampRules, summarizeValueRules, type UnitScope,
   type ValueRules,
 } from '@club/contracts';
-import { Db, type program_versions, type rewards, type Tx } from '@club/db';
+import { type catalog_items, Db, type program_versions, type rewards, type Tx } from '@club/db';
 import { rewardOf, snapshotReward } from '@club/domain';
 import type { z } from 'zod';
 import { Ctx, Staff, type TenantCtx, requireFeature } from './access.ts';
@@ -34,6 +34,64 @@ export async function customerCatalog(tx: Tx, env: Env, customerId: string, time
     soldOut: r.stock === 0, limitReached: r.per_customer_limit !== null && (taken.find((t) => t.reward_id === r.id)?._count ?? 0) >= r.per_customer_limit,
     availableUntil: lastDay(r, timezone), units: r.units as UnitScope,
   }));
+}
+
+const toItem = (i: catalog_items): CatalogItem => ({ id: i.id, kind: i.kind, name: i.name, priceCents: Number(i.price_cents), eligible: i.eligible, status: i.status });
+
+@ApiTags('Serviços e produtos')
+@Controller('tenant/catalog-items')
+export class CatalogItemsController {
+  constructor(@Inject(Db) private readonly db: Db) {}
+
+  private async fields(tx: Tx, tenantId: string, body: z.output<typeof catalogItemInput>, id?: string) {
+    // Uma alteração da lista por vez, para dois cadastros simultâneos não disputarem o mesmo nome.
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`catalog:${tenantId}`}, 0))`;
+    const [same] = await tx.$queryRaw<{ id: string }[]>`SELECT id FROM catalog_items WHERE lower(name) = lower(${body.name})`;
+    if (same && same.id !== id) throw invalid('name', 'Já existe um item com este nome');
+    return { kind: body.kind, name: body.name, price_cents: body.priceCents, eligible: body.eligible };
+  }
+
+  @Staff() @Doc('Lista de serviços e produtos, usada para registrar compras')
+  @Get()
+  async list(@Ctx() ctx: TenantCtx): Promise<CatalogItem[]> {
+    return (await this.db.tenant(ctx.tenantId, (tx) => tx.catalog_items.findMany({ orderBy: [{ kind: 'asc' }, { name: 'asc' }], take: 500 }))).map(toItem);
+  }
+
+  @Staff('campaign.manage') @Doc('Cadastrar serviço ou produto', { body: catalogItemInput })
+  @Post()
+  create(@Ctx() ctx: TenantCtx, @Body(new Zod(catalogItemInput)) body: z.output<typeof catalogItemInput>): Promise<CatalogItem> {
+    return this.db.tenant(ctx.tenantId, async (tx) => {
+      const data = await this.fields(tx, ctx.tenantId, body);
+      if ((await tx.catalog_items.count()) >= 500) throw conflict('LIMIT_REACHED', 'A lista aceita até 500 itens.');
+      const item = await tx.catalog_items.create({ data: { tenant_id: ctx.tenantId, ...data } });
+      await audit(tx, ctx.actor, { tenantId: ctx.tenantId, action: 'catalog_item.created', resource: 'catalog_items', resourceId: item.id, data: { priceCents: body.priceCents } });
+      return toItem(item);
+    });
+  }
+
+  @Staff('campaign.manage') @Doc('Alterar serviço ou produto. Compras já registradas mantêm o preço da época.', { body: catalogItemInput })
+  @Patch(':id')
+  update(@Ctx() ctx: TenantCtx, @Param('id', Id) id: string, @Body(new Zod(catalogItemInput)) body: z.output<typeof catalogItemInput>): Promise<CatalogItem> {
+    return this.db.tenant(ctx.tenantId, async (tx) => {
+      const data = await this.fields(tx, ctx.tenantId, body, id);
+      const before = await tx.catalog_items.findUnique({ where: { id } });
+      if (!before) throw notFound('Item');
+      const item = await tx.catalog_items.update({ where: { id }, data });
+      await audit(tx, ctx.actor, { tenantId: ctx.tenantId, action: 'catalog_item.updated', resource: 'catalog_items', resourceId: id, data: { fromCents: Number(before.price_cents), toCents: body.priceCents } });
+      return toItem(item);
+    });
+  }
+
+  @Staff('campaign.manage') @Doc('Ativar ou tirar da lista. O histórico fica.', { body: catalogItemStatus })
+  @Patch(':id/status')
+  status(@Ctx() ctx: TenantCtx, @Param('id', Id) id: string, @Body(new Zod(catalogItemStatus)) body: z.output<typeof catalogItemStatus>): Promise<CatalogItem> {
+    return this.db.tenant(ctx.tenantId, async (tx) => {
+      if (!(await tx.catalog_items.findUnique({ where: { id } }))) throw notFound('Item');
+      const item = await tx.catalog_items.update({ where: { id }, data: { status: body.status } });
+      await audit(tx, ctx.actor, { tenantId: ctx.tenantId, action: 'catalog_item.updated', resource: 'catalog_items', resourceId: id, data: { status: body.status } });
+      return toItem(item);
+    });
+  }
 }
 
 @ApiTags('Recompensas')

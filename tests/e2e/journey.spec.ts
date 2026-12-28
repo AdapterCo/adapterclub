@@ -132,8 +132,21 @@ test('atendente identifica pelo código e cinco visitas geram a recompensa', asy
       await owner.getByLabel('Código do cartão ou telefone').fill(PHONE);
       await owner.getByRole('button', { name: 'Buscar cliente' }).click();
     }
+    if (visit === 2) {
+      // Valor e carimbo na mesma confirmação, sem marcar nada a mais.
+      await owner.getByRole('button', { name: 'Registrar atendimento' }).click();
+      await expect(owner.getByLabel('Dar o carimbo da visita')).toBeChecked();
+      await owner.getByLabel('Valor da compra, em reais').fill('45');
+      await owner.getByRole('button', { name: 'Revisar compra' }).click();
+      await owner.getByRole('button', { name: 'Confirmar compra paga' }).click();
+      await expect(owner.getByText('Compra confirmada: R$ 45,00.')).toBeVisible();
+      await expect(owner.getByText('Cartão fidelidade: +1 carimbo')).toBeVisible();
+      await expect(owner.getByRole('button', { name: 'Só carimbar, sem valor' })).toHaveCount(0);
+      await owner.getByRole('button', { name: 'Atender outro cliente' }).click();
+      continue;
+    }
     // Clique duplo não pode gerar dois carimbos.
-    await owner.getByRole('button', { name: 'Confirmar visita em Centro' }).dblclick();
+    await owner.getByRole('button', { name: 'Só carimbar, sem valor' }).dblclick();
     await expect(owner.getByText(visit < 5 ? `Cartão com ${visit} de 5.` : 'O cliente completou o cartão e ganhou a recompensa.')).toBeVisible();
     if (visit === 3) await audit(owner, 'painel-atendimento');
     await owner.getByRole('button', { name: 'Atender outro cliente' }).click();
@@ -229,7 +242,7 @@ test('em outro celular, o cartão só abre depois que a loja libera', async ({ b
   await owner.getByLabel('Código do cartão ou telefone').fill(code);
   await owner.getByRole('button', { name: 'Buscar cliente' }).click();
   await expect(owner.getByRole('heading', { name: 'Liberar o cartão neste celular?' })).toBeVisible();
-  await expect(owner.getByRole('button', { name: /Confirmar visita/ })).toHaveCount(0);
+  await expect(owner.getByRole('button', { name: /Registrar atendimento|Só carimbar/ })).toHaveCount(0);
   await audit(owner, 'painel-liberar-celular');
   await owner.getByRole('button', { name: 'Liberar cartão' }).click();
   await expect(owner.getByText('Cartão liberado no novo celular.')).toBeVisible();

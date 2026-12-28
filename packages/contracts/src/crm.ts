@@ -188,6 +188,14 @@ export type PerformanceReport = {
   /** De onde veio cada venda: equipe no balcão ou uma integração. */
   origins: { name: string | null; purchases: number; salesCents: number; refundsCents: number }[];
 };
+/** Valores de tabela dos itens, antes de cupom e cashback. Compras estornadas por inteiro ficam fora. */
+export type ItemsReport = {
+  items: { name: string; kind: 'service' | 'product' | null; quantity: number; purchases: number; customers: number; grossCents: number }[];
+  /** Compras em que só o valor foi informado. */
+  unitemized: { purchases: number; grossCents: number };
+  /** Compras com itens e devolução parcial: o estorno não diz qual item voltou. */
+  partialRefunds: number;
+};
 export type ReferralReport = {
   /** Links abertos no período e o que aconteceu com eles até agora. */
   opened: number; associated: number; qualified: number; rewarded: number; rejected: number; reversed: number;

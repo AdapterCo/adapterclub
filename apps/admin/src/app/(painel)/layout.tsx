@@ -13,6 +13,7 @@ const NAV: { href: string; label: string; permission?: Permission; feature?: Fea
   { href: '/clientes', label: 'Clientes', permission: 'customer.read' },
   { href: '/segmentos', label: 'Segmentos', permission: 'customer.read', feature: 'segments' },
   { href: '/pendencias', label: 'Pendências', permission: 'customer.manage' },
+  { href: '/servicos', label: 'Serviços e produtos', permission: 'campaign.manage' },
   { href: '/programas', label: 'Programas de fidelidade', permission: 'campaign.manage' },
   { href: '/recompensas', label: 'Recompensas', permission: 'campaign.manage' },
   { href: '/cupons', label: 'Cupons', permission: 'campaign.manage', feature: 'coupons' },

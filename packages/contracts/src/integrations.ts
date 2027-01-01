@@ -42,8 +42,8 @@ export const integrationEvent = z.discriminatedUnion('type', [
 ], 'Tipo de evento desconhecido');
 export type IntegrationEventInput = z.output<typeof integrationEvent>;
 export type IntegrationEventType = IntegrationEventInput['type'];
-export const EVENT_LABEL: Record<IntegrationEventType, string> = {
-  'purchase.confirmed': 'Compra confirmada', 'purchase.cancelled': 'Compra cancelada', 'purchase.refunded': 'Compra estornada', 'visit.confirmed': 'Visita confirmada',
+export const EVENT_LABEL: Record<IntegrationEventType | 'visit.cancelled', string> = {
+  'purchase.confirmed': 'Compra confirmada', 'purchase.cancelled': 'Compra cancelada', 'purchase.refunded': 'Compra estornada', 'visit.confirmed': 'Visita confirmada', 'visit.cancelled': 'Visita cancelada',
   'reward.reserved': 'Recompensa reservada', 'reward.redeemed': 'Recompensa entregue', 'reward.cancelled': 'Reserva cancelada',
 };
 export const EVENT_SCOPE: Record<IntegrationEventType, IntegrationScope> = {
@@ -104,11 +104,13 @@ export const eventReprocess = z.object({ customerId: uuid.optional() });
 export const eventDismiss = z.object({ reason: text(300, 3) });
 
 // ---------- Webhooks de saída ----------
-export const WEBHOOK_EVENTS = ['purchase.confirmed', 'purchase.cancelled', 'purchase.refunded', 'visit.confirmed', 'reward.reserved', 'reward.redeemed', 'reward.cancelled'] as const satisfies readonly IntegrationEventType[];
+/** O cancelamento de visita só sai do Club: integrações não cancelam visitas. */
+export const WEBHOOK_EVENTS = ['purchase.confirmed', 'purchase.cancelled', 'purchase.refunded', 'visit.confirmed', 'visit.cancelled', 'reward.reserved', 'reward.redeemed', 'reward.cancelled'] as const;
+export type WebhookEventType = (typeof WEBHOOK_EVENTS)[number];
 export const webhookInput = z.object({ url: z.url('Endereço inválido').max(500), events: z.array(z.enum(WEBHOOK_EVENTS)).min(1, 'Escolha ao menos um evento') });
 export const webhookUpdate = z.object({ url: z.url('Endereço inválido').max(500).optional(), events: z.array(z.enum(WEBHOOK_EVENTS)).min(1, 'Escolha ao menos um evento').optional(), status: z.enum(['active', 'paused', 'archived']).optional() });
 export type WebhookEndpoint = {
-  id: string; url: string; events: IntegrationEventType[]; status: 'active' | 'paused' | 'archived'; previousSecretUntil: string | null; lastSuccessAt: string | null; lastErrorAt: string | null; lastError: string | null;
+  id: string; url: string; events: WebhookEventType[]; status: 'active' | 'paused' | 'archived'; previousSecretUntil: string | null; lastSuccessAt: string | null; lastErrorAt: string | null; lastError: string | null;
   counts: { pending: number; failed: number };
 };
 export type NewWebhookSecret = { id: string; secret: string };

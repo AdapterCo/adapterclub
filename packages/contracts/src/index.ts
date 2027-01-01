@@ -90,6 +90,9 @@ export type SimulatedMessage = { message: null | { purpose: string; code?: strin
 export const selectTenant = z.object({ tenantId: uuid });
 export const passwordForgot = z.object({ email });
 export const passwordReset = z.object({ token: z.string().min(20).max(100), password });
+export const passwordChange = z.object({ currentPassword, password });
+export const emailConfirm = z.object({ token: z.string().min(20).max(100) });
+export const emailChange = z.object({ email, password: currentPassword });
 export const otpRequest = z.object({ phone });
 export const otpVerify = z.object({ phone, code: z.string().trim().regex(/^\d{6}$/, 'O código tem 6 números') });
 
@@ -236,6 +239,8 @@ export const identify = z.union([
   z.object({ phone }).strict(),
 ]);
 export const visitCreate = z.object({ customerId: uuid, unitId: uuid });
+export const visitCancel = z.object({ reason: text(300, 3) });
+export type VisitCancelResult = { visitId: string; stampsReversed: number; stampsKept: number };
 export const adjustmentCreate = z.object({
   customerId: uuid,
   programId: uuid,
@@ -311,6 +316,9 @@ export type StaffMe = {
   id: string; name: string; email: string; isPlatformAdmin: boolean; expiresAt: string;
   /** A administração da plataforma exige segundo fator e esta pessoa ainda não ligou. */
   platformNeedsMfa: boolean;
+  /** É proprietário da empresa ativa, este ambiente exige segundo fator e falta ligar. O painel só abre depois. */
+  ownerNeedsMfa: boolean;
+  emailConfirmed: boolean;
   tenants: { id: string; name: string; role: Role }[];
   active: null | {
     tenantId: string; tenantName: string; timezone: string; status: string; publicationStatus: string; role: Role;
@@ -336,7 +344,9 @@ export type CardSummary = {
   id: string; establishment: { code: string; name: string; branding: Branding }; programs: CardProgram[]; balances: ValueBalance[]; availableRewards: number;
 };
 export type CardDetail = Omit<CardSummary, 'availableRewards'> & { name: string; confirmed: boolean; grants: Grant[]; catalog: CatalogReward[]; coupons: CustomerCoupon[] };
-export type HistoryItem = { id: string; at: string; kind: string; quantity: number | null; measure: 'stamps' | 'points' | 'money' | null; label: string; unit: string | null };
+export type HistoryItem = { id: string; at: string; kind: string; quantity: number | null; measure: 'stamps' | 'points' | 'money' | null; label: string; unit: string | null;
+  /** Visita avulsa ainda válida: dá para cancelar se foi engano. A de uma compra sai com o estorno. */
+  cancellable?: true };
 export type CustomerListItem = { id: string; name: string; phone: string; status: string; confirmed: boolean; joinedAt: string; lastActivityAt: string | null; tags: TagRef[] };
 export type AttendanceCustomer = {
   confirmed: boolean;

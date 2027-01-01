@@ -1,7 +1,7 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, type Page, test } from '@playwright/test';
 import { PORTS } from '../../playwright.config.ts';
-import { join, mobile } from './helpers.ts';
+import { emailLink, join, mobile } from './helpers.ts';
 
 const ADMIN = `http://localhost:${PORTS.site}`;
 const CARD = `http://localhost:${PORTS.site}`;
@@ -78,7 +78,17 @@ test('proprietário cria a empresa, a recompensa e o programa, e publica', async
   await owner.getByRole('dialog').getByRole('button', { name: 'Publicar programa' }).click();
   await expect(owner.getByText('Publicado', { exact: true })).toBeVisible();
 
+  // Sem confirmar o e-mail, a página não vai ao ar.
   await owner.goto(ADMIN);
+  await expect(owner.getByRole('button', { name: 'Publicar página' })).toBeDisabled();
+  await owner.getByRole('button', { name: 'Reenviar link' }).click();
+  await expect(owner.getByText('Link enviado.')).toBeVisible();
+  await audit(owner, 'painel-confirmar-email');
+  await owner.goto(await emailLink('dona@exemplo.test', 'confirmar-email'));
+  await audit(owner, 'confirmar-email');
+  await owner.getByRole('button', { name: 'Confirmar e-mail' }).click();
+  await expect(owner.getByText('E-mail confirmado.')).toBeVisible();
+  await owner.getByRole('link', { name: 'Abrir o painel' }).click();
   await owner.getByRole('button', { name: 'Publicar página' }).click();
   await expect(owner.getByRole('heading', { name: 'Desempenho' })).toBeVisible();
 
@@ -236,6 +246,14 @@ test('clientes, unidades e configurações carregam dados reais', async () => {
   await owner.getByRole('button', { name: 'Atividades' }).click();
   await expect(owner.getByText('Recompensa resgatada').first()).toBeVisible();
   await audit(owner, 'painel-cliente');
+  await owner.getByRole('button', { name: /^Cancelar a visita de/ }).first().click();
+  const dialog = owner.getByRole('dialog');
+  await dialog.getByLabel('Motivo').fill('Registrada no cliente errado');
+  await audit(owner, 'painel-cancelar-visita');
+  await dialog.getByRole('button', { name: 'Cancelar visita' }).click();
+  await expect(dialog.getByText('o carimbo e a recompensa foram mantidos')).toBeVisible();
+  await dialog.getByRole('button', { name: 'Fechar' }).last().click();
+  await expect(owner.getByText('Visita cancelada')).toBeVisible();
   await owner.goto(`${ADMIN}/unidades`);
   await owner.getByRole('button', { name: 'Cadastrar unidade' }).click();
   await owner.getByLabel('Nome').fill('Bairro Alto');

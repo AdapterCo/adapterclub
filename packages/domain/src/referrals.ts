@@ -79,9 +79,9 @@ export async function openReferral(tx: Tx, referredId: string) {
   const found = await tx.referrals.findFirst({ where: { referred_id: referredId, status: 'associated', referred: { confirmed_at: { not: null } } } });
   return found && lockReferral(tx, found.id);
 }
-/** Indicação que esta compra qualificou ou deixou pendente. */
-export async function referralOfPurchase(tx: Tx, purchaseId: string) {
-  const found = await tx.referrals.findFirst({ where: { qualifying_event_id: purchaseId, status: { in: ['pending', 'qualified', 'rewarded'] } } });
+/** Indicação que esta compra ou visita qualificou ou deixou pendente. */
+export async function referralOfEvent(tx: Tx, eventId: string) {
+  const found = await tx.referrals.findFirst({ where: { qualifying_event_id: eventId, status: { in: ['pending', 'qualified', 'rewarded'] } } });
   return found && lockReferral(tx, found.id);
 }
 /** Trava indicado, quem indicou e a indicação, para o worker e as ações da equipe. */
@@ -190,8 +190,9 @@ export async function reverseReferral(tx: Tx, referral: FullReferral, reason: st
   await log(tx, actor, referral, 'reversed', { reason });
 }
 
+const UNDO_REASON: Record<string, string> = { refunded: 'compra estornada', visit_cancelled: 'visita cancelada' };
 async function undo(tx: Tx, referral: FullReferral, reward: referral_rewards, reason: string, actor: Actor): Promise<boolean> {
-  const origin = { unitId: referral.unit_id!, actor, reason: `Indicação revertida: ${reason === 'refunded' ? 'compra estornada' : reason}` };
+  const origin = { unitId: referral.unit_id!, actor, reason: `Indicação revertida: ${UNDO_REASON[reason] ?? reason}` };
   if (reward.kind === 'stamps') {
     const { reversed } = await reverseStamps(tx, { referral_reward_id: reward.id, type: 'bonus' }, origin);
     return reversed > 0;
@@ -208,11 +209,11 @@ async function undo(tx: Tx, referral: FullReferral, reward: referral_rewards, re
   return Boolean(grant);
 }
 
-/** Estorno da compra que qualificou. `remainingCents`: o que sobrou da compra. */
-export async function refundReferral(tx: Tx, referral: FullReferral | null, remainingCents: number, actor: Actor) {
+/** Estorno da compra ou cancelamento da visita que qualificou. `remainingCents`: o que sobrou da compra. */
+export async function refundReferral(tx: Tx, referral: FullReferral | null, remainingCents: number, actor: Actor, reason: 'refunded' | 'visit_cancelled' = 'refunded') {
   if (!referral || (remainingCents > 0 && remainingCents >= referralRulesOf(referral.rule).minPurchaseCents)) return;
-  if (referral.status !== 'pending') return reverseReferral(tx, referral, 'refunded', actor);
+  if (referral.status !== 'pending') return reverseReferral(tx, referral, reason, actor);
   // Nada foi pago ainda: outra compra dentro do prazo pode qualificar.
   await tx.referrals.update({ where: { id: referral.id }, data: { status: 'associated', qualifying_type: null, qualifying_event_id: null, unit_id: null, pending_until: null } });
-  await log(tx, actor, referral, 'returned', { reason: 'refunded' });
+  await log(tx, actor, referral, 'returned', { reason });
 }

@@ -161,13 +161,15 @@ export class MeController {
   @Get('cards')
   async cards(@Ctx() ctx: CustomerCtx): Promise<CardSummary[]> {
     const links = await this.db.customer(ctx.customerId, (tx) => tx.tenant_customers.findMany({
-      where: { customer_id: ctx.customerId, tenant: { status: { not: 'closed' } } }, orderBy: { joined_at: 'desc' }, take: 50, select: { id: true },
+      where: { customer_id: ctx.customerId, tenant: { status: { not: 'closed' } } }, orderBy: { joined_at: 'desc' }, take: 50, include: { tenant: true },
     }));
     const cards: CardSummary[] = [];
-    for (const { id } of links) {
-      cards.push(await this.card(ctx, id, async (tx, link) => ({
-        ...(await this.summary(tx, link)), availableRewards: (await customerGrants(tx, id)).filter((g) => g.status === 'available').length,
-      })));
+    // Os vínculos já vieram só os da própria pessoa. Cada clube continua lido no escopo dele, poucos por vez para não tomar as conexões dos outros.
+    for (let i = 0; i < links.length; i += 3) {
+      cards.push(...await Promise.all(links.slice(i, i + 3).map((link) => this.db.tenant(link.tenant_id, async (tx) => ({
+        ...(await this.summary(tx, link)),
+        availableRewards: await tx.reward_grants.count({ where: { tenant_customer_id: link.id, status: 'available', OR: [{ expires_at: null }, { expires_at: { gt: new Date() } }] } }),
+      })))));
     }
     return cards;
   }

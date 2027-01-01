@@ -21,7 +21,7 @@ pnpm platform:admin pessoa@empresa.com --remover
 
 Na VPS: `docker compose run --rm adapter-club-migrate node --run platform:admin -- pessoa@empresa.com`. Depois, a área fica em `/plataforma`.
 
-Quem perder o aparelho e os códigos de recuperação precisa deste comando, depois de confirmar a identidade por outro meio:
+Quem perder o aparelho e os códigos de recuperação, inclusive proprietário de loja, precisa deste comando, depois de confirmar a identidade por outro meio:
 
 ```bash
 pnpm staff:mfa-reset pessoa@empresa.com

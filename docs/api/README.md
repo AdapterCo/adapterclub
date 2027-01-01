@@ -6,7 +6,7 @@ Base `/v1`. O contrato completo é gerado do código em `/v1/docs`, só em desen
 
 - **Sessão:** cookies `club_staff` (equipe) e `club_customer` (cliente), não intercambiáveis. Em HTTPS recebem o prefixo `__Host-`.
 - **Origem:** mutações exigem o cabeçalho `Origin` do painel ou do portal, conforme a rota.
-- **Idempotência:** visita, ajuste, compra, estorno, geração de cupons, reversão e nova tentativa de indicação, reserva, confirmação e cancelamento de resgate exigem `Idempotency-Key`. Mesma chave com o mesmo conteúdo devolve o resultado original; com conteúdo diferente, 409.
+- **Idempotência:** visita e seu cancelamento, ajuste, compra, estorno, geração de cupons, reversão e nova tentativa de indicação, reserva, confirmação e cancelamento de resgate exigem `Idempotency-Key`. Mesma chave com o mesmo conteúdo devolve o resultado original; com conteúdo diferente, 409.
 - **Erros:** `{ code, message, requestId, fieldErrors? }`. `message` pode ser mostrada à pessoa.
 - **Paginação:** `limit` e `cursor`; a resposta traz `items` e `nextCursor`.
 - **Dinheiro:** inteiros em centavos. Percentuais em centésimos de ponto (1000 é 10%).
@@ -86,6 +86,10 @@ As decisões estão na [ADR 0007](../adr/0007-integracoes-saas.md).
 
 - **Duas etapas:** `/auth/staff/mfa` com `setup`, `enable`, `recovery-codes` e `disable`. Com ela ligada, `login` responde `MFA_REQUIRED` (401) até receber `code`.
 - **Equipe:** `POST /tenant/members` cadastra com nome, e-mail e senha inicial. Se o e-mail já tem conta, exige a senha atual dela ou responde `EMAIL_IN_USE` (409).
+- **E-mail:** `POST /auth/staff/email/confirm` usa o link; `email/resend` envia outro; `email/change` corrige o endereço ainda não confirmado, ou responde `EMAIL_CONFIRMED` (409). Publicar sem confirmação responde `EMAIL_NOT_CONFIRMED` (409).
+- **Senha:** `POST /auth/staff/password/change` exige a atual e encerra as outras sessões.
+- **Proprietário sem duas etapas:** `OWNER_MFA` (403) nas rotas da empresa, em staging e produção.
+- **Cancelar visita:** `POST /tenant/visits/:id/cancel`, com motivo. Recusas: `VISIT_OF_PURCHASE` e `VISIT_CANCELLED` (409). Exige `loyalty.adjust`.
 - **Administração sem duas etapas:** `PLATFORM_MFA` (403) em staging e produção.
 - **Auditoria:** `GET /tenant/audit`, com o nome de quem agiu. Exige `audit.read`.
 - **Métricas:** `GET /health/metrics`, com `METRICS_TOKEN`.
@@ -122,7 +126,7 @@ O período inclui as duas datas, de meia-noite a meia-noite no fuso da empresa. 
 
 | Indicador | Cálculo | Filtra por unidade |
 |---|---|---|
-| Visitas | visitas confirmadas | sim |
+| Visitas | visitas confirmadas, sem as canceladas | sim |
 | Compras | compras confirmadas | sim |
 | Faturamento registrado | valor pago nas compras confirmadas no período − estornos feitos no período | sim |
 | Ticket médio | valor pago ÷ compras, antes de estornos | sim |

@@ -40,3 +40,39 @@ export async function withHeartbeat<T>(db: Db, job: string, run: () => Promise<T
   await save({ last_success_at: new Date() });
   return result;
 }
+
+const problem = (e: unknown) => [(e as Error)?.name, (e as { code?: string })?.code].filter(Boolean).join(' ');
+/** Parte dos itens falhou e o resto foi concluído. `code` leva só quantidade, tipo e código do primeiro erro. */
+export class PartialFailure extends Error {
+  override readonly name = 'PartialFailure';
+  constructor(readonly code: string) { super('Parte dos itens falhou'); }
+}
+const PAGE = 200;
+/**
+ * Percorre tudo o que está pendente, página por página, em ordem de id. Um item com erro não segura os outros:
+ * a passada segue até o fim e só então `finish` acusa a falha, para o monitoramento ver. O item volta na próxima passada.
+ */
+export function sweep() {
+  let failures = 0;
+  let first = '';
+  return {
+    each: async <T>(fetch: (after: string, take: number) => Promise<T[]>, id: (item: T) => string, run: (item: T) => Promise<unknown>) => {
+      for (let after = '00000000-0000-0000-0000-000000000000'; ;) {
+        const items = await fetch(after, PAGE);
+        for (const item of items) {
+          try {
+            await run(item);
+          } catch (e) {
+            failures++;
+            first ||= problem(e);
+          }
+        }
+        if (items.length < PAGE) return;
+        after = id(items.at(-1)!);
+      }
+    },
+    finish: () => {
+      if (failures) throw new PartialFailure(`${failures}x ${first}`);
+    },
+  };
+}

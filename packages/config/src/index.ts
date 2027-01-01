@@ -17,7 +17,7 @@ const schema = z
     SESSION_SECRET: z.string().min(32),
     /** off: a loja confirma o cliente no atendimento, sem enviar código. dev: simulador de código por mensagem. */
     OTP_PROVIDER: z.enum(['off', 'dev']).default('off'),
-    /** dev: simulador, proibido em produção. smtp: envio real, só da recuperação de senha. */
+    /** dev: simulador, proibido em produção. smtp: envio real, só de recuperação de senha e confirmação de e-mail. */
     EMAIL_PROVIDER: z.enum(['dev', 'smtp']),
     SMTP_HOST: optional,
     SMTP_PORT: z.string().optional().transform((v) => Number(v || 587)).pipe(z.number().int().min(1).max(65_535)),
@@ -50,6 +50,8 @@ const schema = z
     BILLING_WEBHOOK_SECRET: optional,
     /** Em staging e produção é sempre exigido, qualquer que seja o valor. */
     PLATFORM_MFA: z.enum(['required', 'optional']).default('optional'),
+    /** O mesmo, para os proprietários das empresas. */
+    OWNER_MFA: z.enum(['required', 'optional']).default('optional'),
     /** Libera GET /v1/health/metrics para o monitoramento. Vazio: a rota não existe. */
     METRICS_TOKEN: optional,
     STORAGE_DRIVER: z.enum(['local']).default('local'),

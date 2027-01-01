@@ -2,6 +2,7 @@
 export const ACTOR: Record<string, string> = { platform: 'Administração do Adapter Club', staff: 'Equipe', customer: 'Cliente', system: 'Sistema', integration: 'Integração' };
 const ACTION: Record<string, string> = {
   'visit.confirmed': 'Visita confirmada',
+  'visit.cancelled': 'Visita cancelada',
   'purchase.opened': 'Compra iniciada',
   'purchase.confirmed': 'Compra confirmada',
   'purchase.cancelled': 'Compra cancelada',
@@ -87,6 +88,10 @@ const ACTION: Record<string, string> = {
   'plan.updated': 'Plano alterado',
   'platform.queue_retried': 'Falhas devolvidas à fila',
   'platform.simulator_read': 'Simulador consultado',
+  'staff.password_changed': 'Senha trocada',
+  'staff.password_reset': 'Senha recuperada por e-mail',
+  'staff.email_confirmed': 'E-mail confirmado',
+  'staff.email_changed': 'E-mail da conta corrigido',
   'staff.mfa_enabled': 'Verificação em duas etapas ligada',
   'staff.mfa_disabled': 'Verificação em duas etapas desligada',
 };

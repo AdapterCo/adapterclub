@@ -1,6 +1,6 @@
 import { DEFAULT_POINTS_RULES } from '@club/contracts';
 import { expect, type Page, test } from '@playwright/test';
-import { ADMIN, audit, confirmInStore, join, mobile, send } from './helpers.ts';
+import { ADMIN, audit, confirmEmail, confirmInStore, join, mobile, send } from './helpers.ts';
 
 test.describe.configure({ mode: 'serial' });
 
@@ -16,6 +16,7 @@ test.beforeAll(async ({ browser }) => {
   owner = await (await browser.newContext({ locale: 'pt-BR' })).newPage();
   [accepts, refuses] = [await mobile(browser), await mobile(browser)];
   await send(owner, ADMIN, 'POST', '/auth/staff/register', { name: 'Dona das Campanhas', email: 'dona.campanhas@exemplo.test', password: 'senha-ficticia-123' });
+  await confirmEmail(owner, 'dona.campanhas@exemplo.test');
   await send(owner, ADMIN, 'POST', '/tenants', { name: 'Pet Modelo', segment: 'Pet shop', unitName: 'Matriz' });
   const { id } = await send<{ id: string }>(owner, ADMIN, 'POST', '/tenant/programs', { type: 'points', name: 'Pontos', rules: DEFAULT_POINTS_RULES });
   await send(owner, ADMIN, 'POST', `/tenant/programs/${id}/publish`);

@@ -4,13 +4,14 @@ import { Button, buttonClass, Failure, Loading, Notice, PageHeader, Panel, Selec
 import { api, useAction, useApi } from '@club/ui/client';
 import Link from 'next/link';
 import { useState } from 'react';
+import { EmailActions } from '@/lib/email-step';
 import { useSession } from '@/lib/session';
 
 const localDay = (timeZone: string, daysAgo = 0) => new Intl.DateTimeFormat('en-CA', { timeZone }).format(new Date(Date.now() - daysAgo * 86_400_000));
 
 /** Passos reais, calculados a partir do que já foi salvo. Some quando a página está publicada. */
 function Setup() {
-  const { active, reload } = useSession();
+  const { me, active, reload } = useSession();
   const branding = useApi<{ draft: Branding | null; published: Branding | null }>('/tenant/branding');
   const programs = useApi<Program[]>('/tenant/programs');
   const action = useAction();
@@ -18,6 +19,7 @@ function Setup() {
   if (!branding.data || !programs.data) return <Loading />;
   const branded = Boolean(branding.data.published);
   const program = programs.data.some((p) => p.status === 'published');
+  const confirmEmail = active.role === 'owner' && !me.emailConfirmed;
   const steps = [
     { done: branded, title: 'Personalizar o cartão', text: 'Defina logo, cores, termos e aviso de privacidade.', href: '/personalizacao' },
     { done: program, title: 'Criar um programa de fidelidade', text: 'Escolha carimbos, pontos ou cashback e defina as regras.', href: '/programas' },
@@ -32,10 +34,17 @@ function Setup() {
             <Link href={s.href} className={buttonClass('secondary')}>{s.done ? 'Revisar' : 'Começar'}</Link>
           </li>
         ))}
+        {confirmEmail && (
+          <li className="flex flex-wrap items-center gap-4 border-b border-line pb-3">
+            <span aria-hidden className="grid size-9 place-items-center rounded-full border-2 border-field font-semibold">3</span>
+            <span className="min-w-48 flex-1"><strong className="block">Confirmar seu e-mail</strong><span className="text-muted">Enviamos um link para <span className="break-all">{me.email}</span>. Ele vale por 24 horas.</span></span>
+            <EmailActions />
+          </li>
+        )}
         <li className="flex flex-wrap items-center gap-4">
-          <span aria-hidden className="grid size-9 place-items-center rounded-full border-2 border-field font-semibold">3</span>
+          <span aria-hidden className="grid size-9 place-items-center rounded-full border-2 border-field font-semibold">{confirmEmail ? 4 : 3}</span>
           <span className="min-w-48 flex-1"><strong className="block">Publicar a página do cliente</strong><span className="text-muted">Libera o cadastro pelo QR Code, NFC ou link.</span></span>
-          <Button disabled={!branded || !program} busy={action.busy} onClick={() => void action.run(async () => { await api('POST', '/tenant/publication', { status: 'published' }); reload(); })}>Publicar página</Button>
+          <Button disabled={!branded || !program || confirmEmail} busy={action.busy} onClick={() => void action.run(async () => { await api('POST', '/tenant/publication', { status: 'published' }); reload(); })}>Publicar página</Button>
         </li>
       </ol>
       <div className="mt-3"><Failure error={action.error} /></div>

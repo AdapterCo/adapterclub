@@ -29,7 +29,7 @@ export class ReportsController {
       WITH sales AS (
         SELECT id, tenant_customer_id, net_cents FROM purchases WHERE confirmed_at >= ${from} AND confirmed_at < ${to} AND ${unit}
       ), visited AS (
-        SELECT tenant_customer_id, purchase_id FROM visits WHERE occurred_at >= ${from} AND occurred_at < ${to} AND ${unit}
+        SELECT tenant_customer_id, purchase_id FROM visits WHERE cancelled_at IS NULL AND occurred_at >= ${from} AND occurred_at < ${to} AND ${unit}
       ), per_customer AS (
         -- Compra que também registrou visita conta uma vez.
         SELECT tenant_customer_id, count(*) AS n FROM (
@@ -46,7 +46,8 @@ export class ReportsController {
         (SELECT coalesce(sum(net_cents), 0)::float8 FROM sales) AS "salesCents",
         (SELECT coalesce(sum(r.cash_cents), 0)::float8 FROM refunds r JOIN (SELECT id AS pid FROM purchases WHERE ${unit}) p ON p.pid = r.purchase_id
           WHERE r.created_at >= ${from} AND r.created_at < ${to}) AS "refundsCents",
-        (SELECT coalesce(sum(quantity), 0)::int FROM benefit_ledger WHERE type = 'issue' AND cycle_id IS NOT NULL AND created_at >= ${from} AND created_at < ${to} AND ${unit}) AS "stampsIssued",
+        (SELECT coalesce(sum(quantity), 0)::int FROM benefit_ledger WHERE type = 'issue' AND cycle_id IS NOT NULL AND created_at >= ${from} AND created_at < ${to} AND ${unit}
+          AND NOT EXISTS (SELECT 1 FROM visits v WHERE v.id = benefit_ledger.visit_id AND v.cancelled_at IS NOT NULL)) AS "stampsIssued",
         (SELECT count(*)::int FROM benefit_ledger WHERE type = 'cycle_complete' AND created_at >= ${from} AND created_at < ${to} AND ${unit}) AS "rewardsEarned",
         (SELECT count(*)::int FROM redemptions WHERE status = 'confirmed' AND closed_at >= ${from} AND closed_at < ${to} AND ${unit}) AS "rewardsRedeemed",
         (SELECT count(*)::int FROM capture_sessions WHERE created_at >= ${from} AND created_at < ${to}) AS "captureSessions",
@@ -67,7 +68,7 @@ export class ReportsController {
       const daily = await tx.$queryRaw<{ day: string; visits: number }[]>`
         SELECT to_char(d, 'YYYY-MM-DD') AS day, count(v.id)::int AS visits
         FROM generate_series(${q.from}::date, ${q.to}::date, interval '1 day') d
-        LEFT JOIN (SELECT id, occurred_at FROM visits WHERE ${unit}) v
+        LEFT JOIN (SELECT id, occurred_at FROM visits WHERE cancelled_at IS NULL AND ${unit}) v
           ON (v.occurred_at AT TIME ZONE ${ctx.timezone})::date = d::date
         GROUP BY d ORDER BY d`;
       return {

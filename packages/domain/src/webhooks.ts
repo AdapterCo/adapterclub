@@ -7,7 +7,7 @@ import { lookup as dnsLookup } from 'node:dns';
 import http from 'node:http';
 import https from 'node:https';
 import { BlockList, isIP, type LookupFunction } from 'node:net';
-import { type IntegrationEventType, WEBHOOK_EVENTS } from '@club/contracts';
+import { type WebhookEventType, WEBHOOK_EVENTS } from '@club/contracts';
 import type { Db, Prisma, Tx } from '@club/db';
 import { entitlementsOf } from './plans.ts';
 import { unseal } from './whatsapp.ts';
@@ -93,7 +93,7 @@ export function postWebhook(value: string, raw: string, headers: Record<string, 
 // ---------- Fila ----------
 type OutboxEvent = { id: string; tenant_id: string; type: string; payload: unknown; created_at: Date };
 /** Nome público do evento interno. Os demais não saem da plataforma. */
-const PUBLIC: Record<string, { type: IntegrationEventType; extra?: Record<string, string> }> = {
+const PUBLIC: Record<string, { type: WebhookEventType; extra?: Record<string, string> }> = {
   ...Object.fromEntries(WEBHOOK_EVENTS.map((type) => [type, { type }])),
   'reward.exchange_reserved': { type: 'reward.reserved' },
   'reward.reservation_expired': { type: 'reward.cancelled', extra: { reason: 'expired' } },

@@ -1,6 +1,6 @@
 'use client';
-import { type CustomerDetail, type HistoryItem, type Page } from '@club/contracts';
-import { Badge, Button, Failure, Loading, Notice, PageHeader, Panel, SelectField, TextField } from '@club/ui';
+import { type CustomerDetail, type HistoryItem, type Page, type VisitCancelResult } from '@club/contracts';
+import { Badge, Button, Dialog, Failure, Loading, Notice, PageHeader, Panel, SelectField, TextField } from '@club/ui';
 import { api, formatDate, formatDateTime, useAction, useApi, useIdempotencyKey } from '@club/ui/client';
 import { BalanceCard, formatMovement, HundredthsField } from '@club/ui/money';
 import { use, useState } from 'react';
@@ -11,8 +11,47 @@ import { Metrics, Notes, PersonalData, Preferences, Tags } from './crm';
 import { Messages } from './messages';
 import { Purchases } from './purchases';
 
-function History({ id, version }: { id: string; version: number }) {
+function CancelVisit({ visit, onDone }: { visit: HistoryItem; onDone: () => void }) {
   const { active } = useSession();
+  const [open, setOpen] = useState(false);
+  const [result, setResult] = useState<VisitCancelResult | null>(null);
+  const action = useAction();
+  const keys = useIdempotencyKey();
+  const close = () => { setOpen(false); if (result) onDone(); };
+  return (
+    <>
+      <button type="button" className="min-h-11 font-semibold underline underline-offset-4" aria-label={`Cancelar a visita de ${formatDateTime(visit.at, active.timezone)}`} onClick={() => setOpen(true)}>Cancelar</button>
+      <Dialog title={result ? 'Visita cancelada' : 'Cancelar visita'} open={open} onClose={close}>
+        {result ? (
+          <div className="grid gap-4">
+            <p>{result.stampsReversed === 0 ? 'Nenhum carimbo foi retirado.' : result.stampsReversed === 1 ? '1 carimbo foi retirado.' : `${result.stampsReversed} carimbos foram retirados.`}{result.stampsKept > 0 && ' A visita completou um cartão: o carimbo e a recompensa foram mantidos.'}</p>
+            <Button className="justify-self-start" onClick={close}>Fechar</Button>
+          </div>
+        ) : (
+          <form className="grid gap-4" noValidate onSubmit={(e) => {
+            e.preventDefault();
+            const body = Object.fromEntries(new FormData(e.currentTarget));
+            void action.run(async () => {
+              setResult(await api<VisitCancelResult>('POST', `/tenant/visits/${visit.id}/cancel`, body, keys.keyFor(JSON.stringify(body))));
+              keys.done();
+            });
+          }}>
+            <p>A visita de {formatDateTime(visit.at, active.timezone)} deixa de contar nos relatórios, e os carimbos dela são retirados. Não dá para desfazer.</p>
+            <TextField label="Motivo" name="reason" required error={action.field('reason')} />
+            <Failure error={action.error} />
+            <div className="flex flex-wrap justify-end gap-3">
+              <Button tone="secondary" disabled={action.busy} onClick={close}>Voltar</Button>
+              <Button type="submit" tone="danger" busy={action.busy}>Cancelar visita</Button>
+            </div>
+          </form>
+        )}
+      </Dialog>
+    </>
+  );
+}
+
+function History({ id, version, onChange }: { id: string; version: number; onChange: () => void }) {
+  const { active, can } = useSession();
   const { data, error, reload } = useApi<Page<HistoryItem>>(`/tenant/customers/${id}/history?limit=50&_=${version}`);
   const [more, setMore] = useState<{ items: HistoryItem[]; next: string | null } | null>(null);
   const action = useAction();
@@ -28,6 +67,7 @@ function History({ id, version }: { id: string; version: number }) {
           <li key={h.id} className="flex flex-wrap items-baseline justify-between gap-2 border-b border-line py-2">
             <span>{h.label}<span className="block text-sm text-muted">{h.unit && `${h.unit}, `}{formatDateTime(h.at, active.timezone)}</span></span>
             {h.quantity !== null && <strong className="tabular-nums">{formatMovement(h)}</strong>}
+            {h.cancellable && can('loyalty.adjust') && <CancelVisit visit={h} onDone={onChange} />}
           </li>
         ))}
       </ul>
@@ -166,7 +206,7 @@ export default function CustomerPage({ params }: { params: Promise<{ id: string 
           </div>
         </div>
       )}
-      {view === 'activity' && <Panel title="Atividades"><History key={version} id={id} version={version} /></Panel>}
+      {view === 'activity' && <Panel title="Atividades"><History key={version} id={id} version={version} onChange={refresh} /></Panel>}
       {view === 'messages' && <Messages id={c.id} />}
       {view === 'preferences' && <Preferences customer={c} editable={manage} onChange={refresh} />}
     </>

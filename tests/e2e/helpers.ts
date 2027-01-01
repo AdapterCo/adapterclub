@@ -18,6 +18,16 @@ export async function send<T>(page: Page, origin: string, method: string, path: 
   expect(res.ok(), `${path}: ${res.status()} ${await res.text()}`).toBe(true);
   return (await res.json().catch(() => null)) as T;
 }
+/** Link que chegaria por e-mail. O envio acontece em segundo plano. */
+export async function emailLink(email: string, page: 'confirmar-email' | 'redefinir-senha'): Promise<string> {
+  let link = '';
+  await expect.poll(async () => {
+    const message = (await (await fetch(`${API}/dev/messages?to=${encodeURIComponent(email)}`)).json().catch(() => null)) as { link?: string } | null;
+    return link = message?.link ?? '';
+  }).toContain(`/${page}#`);
+  return link;
+}
+export const confirmEmail = async (page: Page, email: string) => send(page, ADMIN, 'POST', '/auth/staff/email/confirm', { token: (await emailLink(email, 'confirmar-email')).split('#')[1] });
 /** O Firefox não emula celular no Playwright: nele vale só o tamanho da tela. */
 export const PHONE = { viewport: { width: 375, height: 812 }, ...(BROWSER !== 'firefox' && { isMobile: true }), hasTouch: true, locale: 'pt-BR' };
 export const mobile = async (browser: Browser) => (await browser.newContext(PHONE)).newPage();

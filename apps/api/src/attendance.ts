@@ -3,7 +3,7 @@ import { Body, Controller, Get, HttpCode, Inject, Injectable, Param, Patch, Post
 import { ApiTags } from '@nestjs/swagger';
 import {
   adjustmentCreate, type AttendanceCustomer, type CustomerDetail, type CustomerListItem, customerQuery, customerUpdate, type HistoryItem,
-  DEVICE_CODE_LENGTH, exchangeCreate, identify, inScope, type Page, pageQuery, redemptionConfirm, redemptionReserve, type RedemptionResult, type SegmentCondition, type SegmentFilter, type UnitScope, visitCreate, type VisitResult,
+  DEVICE_CODE_LENGTH, exchangeCreate, identify, inScope, type Page, pageQuery, redemptionConfirm, redemptionReserve, type RedemptionResult, type SegmentCondition, type SegmentFilter, type UnitScope, visitCancel, type VisitCancelResult, visitCreate, type VisitResult,
   WALLET_CODE_LENGTH,
 } from '@club/contracts';
 import { Db, Prisma, type tenant_customers, type Tx } from '@club/db';
@@ -14,7 +14,7 @@ import {
 } from './core.ts';
 import {
   accruesAt, addStamps, cardPrograms, closeReservedExchange, compileFilter, consumeCredit, credit, customerBalances, customerGrants, debitAdjustment, expireLots, filterContext, grantRules,
-  isValue, liveVersions, lockAccount, lockCustomer, metricsOf, openReferral, qualifyReferral, releaseStale, tagsOf, removeStamps, reserveCredit, rulesOf, snapshotReward, stackingGate, stampVisit, valueRulesOf,
+  isValue, liveVersions, lockAccount, lockCustomer, metricsOf, openReferral, qualifyReferral, referralOfEvent, refundReferral, releaseStale, reverseStamps, tagsOf, removeStamps, reserveCredit, rulesOf, snapshotReward, stackingGate, stampVisit, valueRulesOf,
 } from '@club/domain';
 import { customerCatalog } from './catalog.ts';
 import { customerCoupons } from './coupons.ts';
@@ -46,7 +46,7 @@ export async function customerHistory(tx: Tx, customerId: string, q: z.output<ty
   const beforeId = id ?? 'ffffffff-ffff-ffff-ffff-ffffffffffff';
   const rows = await tx.$queryRaw<{ id: string; at: Date; kind: string; quantity: number | null; type: string; measure: string | null; detail: string | null; unit: string | null }[]>`
     SELECT h.id, h.at, h.kind, h.quantity, h.type, h.measure, h.detail, u.name AS unit FROM (
-      SELECT v.id, v.occurred_at AS at, 'visit' AS kind, NULL::float8 AS quantity, '' AS type, NULL AS measure, NULL AS detail, v.unit_id
+      SELECT v.id, v.occurred_at AS at, 'visit' AS kind, NULL::float8 AS quantity, CASE WHEN v.cancelled_at IS NOT NULL THEN 'cancelled' WHEN v.purchase_id IS NULL THEN 'alone' ELSE '' END AS type, NULL AS measure, NULL AS detail, v.unit_id
         FROM visits v WHERE v.tenant_customer_id = ${customerId}::uuid
       UNION ALL
       SELECT l.id, l.created_at, 'ledger', l.quantity::float8, CASE WHEN l.type = 'bonus' AND l.automation_run_id IS NOT NULL THEN 'gift' ELSE l.type::text END, p.type::text,
@@ -66,8 +66,8 @@ export async function customerHistory(tx: Tx, customerId: string, q: z.output<ty
     ) h LEFT JOIN units u ON u.id = h.unit_id
     WHERE (h.at, h.id) < (${before}, ${beforeId}::uuid) ORDER BY h.at DESC, h.id DESC LIMIT ${q.limit + 1}`;
   const items = rows.slice(0, q.limit).map((r): HistoryItem => {
-    const base = HISTORY_LABEL[r.kind] ?? (r.kind === 'ledger' ? LEDGER_LABEL : REDEMPTION_LABEL)[r.type]!;
-    return { id: r.id, at: r.at.toISOString(), kind: r.kind, quantity: r.quantity, measure: r.measure ? MEASURE[r.measure]! : null, unit: r.unit, label: r.detail ? `${base}: ${r.detail}` : base };
+    const base = (r.kind === 'visit' && r.type === 'cancelled' ? 'Visita cancelada' : HISTORY_LABEL[r.kind]) ?? (r.kind === 'ledger' ? LEDGER_LABEL : REDEMPTION_LABEL)[r.type]!;
+    return { id: r.id, at: r.at.toISOString(), kind: r.kind, quantity: r.quantity, measure: r.measure ? MEASURE[r.measure]! : null, unit: r.unit, label: r.detail ? `${base}: ${r.detail}` : base, ...(r.kind === 'visit' && r.type === 'alone' && { cancellable: true as const }) };
   });
   const last = items.at(-1);
   return { items, nextCursor: rows.length > q.limit && last ? `${last.at}_${last.id}` : null };
@@ -188,8 +188,32 @@ export class AttendanceService {
     return { visitId: visit.id, programs };
   }
 
+  /** Visita registrada por engano. O registro fica, marcado, e o saldo volta por lançamento compensatório. */
+  cancelVisit(ctx: TenantCtx, key: string, id: string, { reason }: z.output<typeof visitCancel>): Promise<VisitCancelResult> {
+    return this.db.tenant(ctx.tenantId, (tx) => idempotent(tx, ctx.tenantId, ctx.actor, 'visit-cancel', key, { id, reason }, async () => {
+      const found = await tx.visits.findUnique({ where: { id } });
+      if (!found) throw notFound('Visita');
+      assertUnit(ctx, found.unit_id);
+      await this.lockedCustomer(tx, found.tenant_customer_id);
+      const referral = await referralOfEvent(tx, id);
+      const visit = await tx.visits.findUniqueOrThrow({ where: { id } });
+      if (visit.purchase_id) throw conflict('VISIT_OF_PURCHASE', 'Esta visita faz parte de uma compra. Estorne a compra.');
+      if (visit.cancelled_at) throw conflict('VISIT_CANCELLED', 'Esta visita já foi cancelada.');
+      await tx.visits.update({ where: { id }, data: { cancelled_at: new Date(), cancelled_by: ctx.staffId, cancel_reason: reason } });
+      const stamps = await reverseStamps(tx, { visit_id: id, type: 'issue' }, { unitId: visit.unit_id, reason: `Visita cancelada: ${reason}`, actor: ctx.actor });
+      await refundReferral(tx, referral, 0, ctx.actor, 'visit_cancelled');
+      await tx.$executeRaw`
+        UPDATE tenant_customers c SET last_activity_at = greatest(
+          (SELECT max(v.occurred_at) FROM visits v WHERE v.tenant_customer_id = c.id AND v.cancelled_at IS NULL),
+          (SELECT max(p.confirmed_at) FROM purchases p WHERE p.tenant_customer_id = c.id)) WHERE c.id = ${visit.tenant_customer_id}::uuid`;
+      await emit(tx, ctx.tenantId, 'visit.cancelled', { visitId: id, customerId: visit.tenant_customer_id, unitId: visit.unit_id, source: visit.source, externalId: visit.external_id });
+      await audit(tx, ctx.actor, { tenantId: ctx.tenantId, action: 'visit.cancelled', resource: 'visits', resourceId: id, data: { customerId: visit.tenant_customer_id, unitId: visit.unit_id, reason, stamps } });
+      return { visitId: id, stampsReversed: stamps.reversed, stampsKept: stamps.kept };
+    }));
+  }
+
   async watchVisits(tx: Tx, ctx: TenantCtx, customerId: string) {
-    const count = await tx.visits.count({ where: { tenant_customer_id: customerId, occurred_at: { gt: new Date(Date.now() - DAY) } } });
+    const count = await tx.visits.count({ where: { tenant_customer_id: customerId, cancelled_at: null, occurred_at: { gt: new Date(Date.now() - DAY) } } });
     if (count >= ALERT_LIMITS.visits) await flag(tx, ctx.tenantId, 'frequent_visits', { customerId, data: { count } });
   }
   private async recordAdjustment(tx: Tx, ctx: TenantCtx, accountId: string, body: z.output<typeof adjustmentCreate>) {
@@ -427,7 +451,7 @@ export class AttendanceController {
       const consents = await tx.consents.findMany({ where: { tenant_customer_id: id }, orderBy: { granted_at: 'desc' }, take: 50 });
       return {
         ...(await this.service.view(tx, ctx, c)), email: full ? c.email : null, birthDate: full ? (iso(c.birth_date)?.slice(0, 10) ?? null) : null,
-        joinedAt: c.joined_at.toISOString(), lastActivityAt: iso(c.last_activity_at), visits: await tx.visits.count({ where: { tenant_customer_id: id } }),
+        joinedAt: c.joined_at.toISOString(), lastActivityAt: iso(c.last_activity_at), visits: await tx.visits.count({ where: { tenant_customer_id: id, cancelled_at: null } }),
         marketing: consents.some((k) => k.purpose === 'marketing' && !k.revoked_at),
         preferences: c.preferences, tags: (await tagsOf(tx, [id], ctx.timezone)).get(id)!, metrics: (await metricsOf(tx, [id])).get(id)!, anonymized: c.anonymized_at !== null,
         referral: {
@@ -464,6 +488,12 @@ export class AttendanceController {
   @Post('visits')
   visit(@Ctx() ctx: TenantCtx, @IdempotencyKey() key: string, @Body(new Zod(visitCreate)) body: z.output<typeof visitCreate>) {
     return this.service.visit(ctx, key, body);
+  }
+
+  @Staff('loyalty.adjust') @Doc('Cancelar visita registrada por engano, com justificativa', { body: visitCancel, idempotent: true })
+  @Post('visits/:id/cancel') @HttpCode(200)
+  cancelVisit(@Ctx() ctx: TenantCtx, @Param('id', Id) id: string, @IdempotencyKey() key: string, @Body(new Zod(visitCancel)) body: z.output<typeof visitCancel>) {
+    return this.service.cancelVisit(ctx, key, id, body);
   }
 
   @Staff('loyalty.adjust') @Doc('Ajuste manual de carimbos, pontos ou cashback, com justificativa', { body: adjustmentCreate, idempotent: true })

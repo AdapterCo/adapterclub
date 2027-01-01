@@ -2,16 +2,16 @@ import { randomInt } from 'node:crypto';
 import { Body, Controller, Get, HttpCode, Inject, Logger, Post, Req, Res } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
 import {
-  mfaConfirm, mfaDisable, mfaSetup, type MfaStatus, otpRequest, otpVerify, passwordForgot, passwordReset, selectTenant, staffLogin, staffRegister, type StaffMe,
+  emailChange, emailConfirm, mfaConfirm, mfaDisable, mfaSetup, type MfaStatus, otpRequest, otpVerify, passwordChange, passwordForgot, passwordReset, selectTenant, staffLogin, staffRegister, type StaffMe,
 } from '@club/contracts';
-import { Db } from '@club/db';
+import { Db, type Tx } from '@club/db';
 import { hash as argonHash, verify as argonVerify } from '@node-rs/argon2';
 import type { Request, Response } from 'express';
 import type { z } from 'zod';
 import { AccessGuard, type ClubRequest, Ctx, Customer, type CustomerCtx, Public, RequestId, Sessions, StaffSession, type StaffSessionCtx } from './access.ts';
 import { Messenger } from './adapters.ts';
 import { smtpProblem } from './email.ts';
-import { Mfa, platformNeedsMfa } from './mfa.ts';
+import { Mfa, ownerNeedsMfa, platformNeedsMfa } from './mfa.ts';
 import { ApiException, audit, conflict, Doc, ENV, type Env, hmac, invalid, loginLimit, newToken, rateLimit, sameHash, sha256, Zod } from './core.ts';
 
 type Body<S extends z.ZodType> = z.output<S>;
@@ -24,7 +24,7 @@ const badLink = () => new ApiException(400, 'INVALID_LINK', 'Este link é invál
 @ApiTags('Autenticação do operador')
 @Controller('auth/staff')
 export class StaffAuthController {
-  private readonly log = new Logger('RecuperarSenha');
+  private readonly log = new Logger('EmailDaConta');
   constructor(
     @Inject(Db) private readonly db: Db,
     @Inject(Sessions) private readonly sessions: Sessions,
@@ -58,6 +58,7 @@ export class StaffAuthController {
     if (!created[0]) {
       throw new ApiException(409, 'ACCOUNT_UNAVAILABLE', 'Não foi possível criar a conta com este e-mail. Entre ou recupere a senha.');
     }
+    this.sendLink({ id: created[0].id }, 'email_confirm');
     return this.start(res, created[0].id);
   }
 
@@ -98,8 +99,10 @@ export class StaffAuthController {
     const units = active && await this.db.tenant(active.tenantId, (tx) => tx.units.findMany({
       where: { status: 'active', ...(active.allUnits ? {} : { id: { in: active.unitIds } }) }, orderBy: { name: 'asc' },
     }));
+    const unprotected = !(await this.mfa.enabled(staff.id));
     return {
-      id: staff.id, name: staff.name, email: staff.login, isPlatformAdmin: staff.is_platform_admin, platformNeedsMfa: staff.is_platform_admin && platformNeedsMfa(this.env) && !(await this.mfa.enabled(staff.id)), expiresAt: ctx.expiresAt.toISOString(),
+      id: staff.id, name: staff.name, email: staff.login, isPlatformAdmin: staff.is_platform_admin, expiresAt: ctx.expiresAt.toISOString(), emailConfirmed: staff.email_verified_at !== null,
+      platformNeedsMfa: staff.is_platform_admin && platformNeedsMfa(this.env) && unprotected, ownerNeedsMfa: active?.role === 'owner' && ownerNeedsMfa(this.env) && unprotected,
       tenants: memberships.map((m) => ({ id: m.tenant_id, name: m.tenant.name, role: m.role })),
       active: active && {
         tenantId: active.tenantId, tenantName: active.tenantName, timezone: active.timezone, status: active.tenantStatus,
@@ -119,13 +122,13 @@ export class StaffAuthController {
   }
 
   // ---------- Segundo fator ----------
-  private async checkPassword(staffId: string, password: string) {
+  private async checkPassword(staffId: string, password: string, field = 'password') {
     await rateLimit(this.db, 'password-check', staffId, 10, 900);
     const staff = await this.db.client.staff_users.findUniqueOrThrow({ where: { id: staffId } });
-    if (!staff.password_hash || !(await argonVerify(staff.password_hash, password))) throw invalid('password', 'Senha incorreta');
+    if (!staff.password_hash || !(await argonVerify(staff.password_hash, password))) throw invalid(field, 'Senha incorreta');
     return staff;
   }
-  private auditMfa(ctx: StaffSessionCtx, action: string) {
+  private auditAccount(ctx: StaffSessionCtx, action: string) {
     return this.db.system((tx) => audit(tx, ctx.actor, { action, resource: 'staff_users', resourceId: ctx.staffId }));
   }
 
@@ -148,7 +151,7 @@ export class StaffAuthController {
     const recoveryCodes = await this.mfa.enable(ctx.staffId, code);
     // As outras sessões foram abertas só com a senha.
     await this.sessions.revokeStaff(ctx.staffId, ctx.sessionId);
-    await this.auditMfa(ctx, 'staff.mfa_enabled');
+    await this.auditAccount(ctx, 'staff.mfa_enabled');
     return { recoveryCodes };
   }
 
@@ -158,7 +161,7 @@ export class StaffAuthController {
     if (!(await this.mfa.enabled(ctx.staffId))) throw conflict('MFA_DISABLED', 'A verificação em duas etapas está desligada.');
     await this.mfa.confirm(ctx.staffId, code);
     const recoveryCodes = await this.mfa.newRecovery(ctx.staffId);
-    await this.auditMfa(ctx, 'staff.mfa_recovery_changed');
+    await this.auditAccount(ctx, 'staff.mfa_recovery_changed');
     return { recoveryCodes };
   }
 
@@ -169,7 +172,7 @@ export class StaffAuthController {
     await this.checkPassword(ctx.staffId, body.password);
     await this.mfa.confirm(ctx.staffId, body.code);
     await this.mfa.disable(ctx.staffId);
-    await this.auditMfa(ctx, 'staff.mfa_disabled');
+    await this.auditAccount(ctx, 'staff.mfa_disabled');
     return { ok: true };
   }
 
@@ -178,19 +181,100 @@ export class StaffAuthController {
   async forgot(@Body(new Zod(passwordForgot)) body: Body<typeof passwordForgot>, @Req() req: Request) {
     await rateLimit(this.db, 'forgot-ip', req.ip ?? '', 20, 3600);
     await rateLimit(this.db, 'forgot-account', body.email, 5, 3600);
-    // Sem esperar: nem o tempo nem uma falha do e-mail revelam se a conta existe.
-    void this.sendReset(body.email).catch((error) => this.log.error(`E-mail de recuperação não enviado: ${smtpProblem(error)}`));
+    this.sendLink({ login: body.email }, 'password_reset');
     return { ok: true };
   }
 
-  private async sendReset(email: string) {
-    const staff = await this.db.client.staff_users.findUnique({ where: { login: email } });
-    if (staff?.status !== 'active') return;
-    const token = newToken();
-    await this.db.client.staff_tokens.create({
-      data: { staff_id: staff.id, purpose: 'password_reset', token_hash: sha256(token), expires_at: new Date(Date.now() + 3_600_000) },
+  /** Sem esperar: nem o tempo nem uma falha do e-mail revelam se a conta existe. */
+  private sendLink(where: { id: string } | { login: string }, purpose: 'password_reset' | 'email_confirm') {
+    const send = async () => {
+      const token = newToken();
+      const to = await this.db.client.$transaction(async (tx) => {
+        const found = await tx.staff_users.findUnique({ where });
+        if (!found) return null;
+        // Travada: um link para o endereço antigo não pode nascer depois da troca de e-mail.
+        await tx.$queryRaw`SELECT id FROM staff_users WHERE id = ${found.id}::uuid FOR UPDATE`;
+        const staff = await tx.staff_users.findUniqueOrThrow({ where: { id: found.id } });
+        if (staff.status !== 'active' || staff.login !== found.login || (purpose === 'email_confirm' && staff.email_verified_at)) return null;
+        const hours = purpose === 'email_confirm' ? 24 : 1;
+        await tx.staff_tokens.create({ data: { staff_id: staff.id, purpose, token_hash: sha256(token), expires_at: new Date(Date.now() + hours * 3_600_000) } });
+        return staff.login;
+      });
+      const page = purpose === 'email_confirm' ? 'confirmar-email' : 'redefinir-senha';
+      if (to) await this.messenger.send({ channel: 'email', to, purpose, link: `${this.env.ADMIN_URL}/${page}#${token}` });
+    };
+    void send().catch((error) => this.log.error(`E-mail não enviado (${purpose}): ${smtpProblem(error)}`));
+  }
+
+  /** Gasta o link, uma vez só e com a conta travada. Devolve a conta. */
+  private async useLink(tx: Tx, token: string, purpose: 'password_reset' | 'email_confirm') {
+    const link = await tx.staff_tokens.findFirst({ where: { token_hash: sha256(token), purpose } });
+    if (!link) throw badLink();
+    await tx.$queryRaw`SELECT id FROM staff_users WHERE id = ${link.staff_id}::uuid FOR UPDATE`;
+    const now = new Date();
+    const { count } = await tx.staff_tokens.updateMany({ where: { id: link.id, used_at: null, expires_at: { gt: now } }, data: { used_at: now } });
+    if (!count) throw badLink();
+    // Os outros links do mesmo tipo, já enviados, deixam de valer.
+    await tx.staff_tokens.updateMany({ where: { staff_id: link.staff_id, purpose, used_at: null }, data: { used_at: now } });
+    // Quem abriu qualquer um dos links recebe mensagens naquele endereço.
+    await tx.staff_users.updateMany({ where: { id: link.staff_id, email_verified_at: null }, data: { email_verified_at: now } });
+    return link.staff_id;
+  }
+
+  // ---------- E-mail da conta ----------
+  @Public() @Doc('Confirmar o e-mail com o link recebido', { body: emailConfirm })
+  @Post('email/confirm') @HttpCode(200)
+  async confirmEmail(@Body(new Zod(emailConfirm)) { token }: Body<typeof emailConfirm>, @Req() req: ClubRequest) {
+    await rateLimit(this.db, 'email-confirm-ip', req.ip ?? '', 30, 3600);
+    const staffId = await this.db.client.$transaction((tx) => this.useLink(tx, token, 'email_confirm'));
+    await this.db.system((tx) => audit(tx, { type: 'staff', id: staffId, requestId: req.requestId }, { action: 'staff.email_confirmed', resource: 'staff_users', resourceId: staffId }));
+    return { ok: true };
+  }
+
+  @StaffSession() @Doc('Reenviar o link de confirmação do e-mail')
+  @Post('email/resend') @HttpCode(202)
+  async resendConfirmation(@Ctx() ctx: StaffSessionCtx) {
+    await rateLimit(this.db, 'email-resend', ctx.staffId, 5, 3600);
+    this.sendLink({ id: ctx.staffId }, 'email_confirm');
+    return { ok: true };
+  }
+
+  @StaffSession() @Doc('Corrigir o e-mail da conta enquanto ele não foi confirmado', { body: emailChange })
+  @Post('email/change') @HttpCode(200)
+  async changeEmail(@Ctx() ctx: StaffSessionCtx, @Body(new Zod(emailChange)) { email, password }: Body<typeof emailChange>) {
+    await rateLimit(this.db, 'email-change', ctx.staffId, 5, 3600);
+    await this.checkPassword(ctx.staffId, password);
+    const now = new Date();
+    try {
+      await this.db.client.$transaction(async (tx) => {
+        const { count } = await tx.staff_users.updateMany({ where: { id: ctx.staffId, email_verified_at: null }, data: { login: email } });
+        if (!count) throw conflict('EMAIL_CONFIRMED', 'O e-mail desta conta já foi confirmado e não pode ser trocado aqui.');
+        // Links enviados ao endereço antigo não valem para o novo.
+        await tx.staff_tokens.updateMany({ where: { staff_id: ctx.staffId, used_at: null }, data: { used_at: now } });
+      });
+    } catch (e) {
+      throw (e as { code?: string }).code === 'P2002' ? invalid('email', 'Não foi possível usar este e-mail. Tente outro.') : e;
+    }
+    await this.auditAccount(ctx, 'staff.email_changed');
+    this.sendLink({ id: ctx.staffId }, 'email_confirm');
+    return { ok: true };
+  }
+
+  @StaffSession() @Doc('Trocar a senha estando logado. Encerra as outras sessões.', { body: passwordChange })
+  @Post('password/change') @HttpCode(200)
+  async changePassword(@Ctx() ctx: StaffSessionCtx, @Body(new Zod(passwordChange)) body: Body<typeof passwordChange>) {
+    const staff = await this.checkPassword(ctx.staffId, body.currentPassword, 'currentPassword');
+    if (body.password === body.currentPassword) throw invalid('password', 'Escolha uma senha diferente da atual');
+    const password_hash = await argonHash(body.password);
+    await this.db.client.$transaction(async (tx) => {
+      // Só troca a senha que foi conferida: uma recuperação feita no meio prevalece.
+      const { count } = await tx.staff_users.updateMany({ where: { id: ctx.staffId, password_hash: staff.password_hash }, data: { password_hash } });
+      if (!count) throw invalid('currentPassword', 'Senha incorreta');
+      await tx.staff_tokens.updateMany({ where: { staff_id: ctx.staffId, purpose: 'password_reset', used_at: null }, data: { used_at: new Date() } });
     });
-    await this.messenger.send({ channel: 'email', to: email, purpose: 'password_reset', link: `${this.env.ADMIN_URL}/redefinir-senha#${token}` });
+    await this.sessions.revokeStaff(ctx.staffId, ctx.sessionId);
+    await this.auditAccount(ctx, 'staff.password_changed');
+    return { ok: true };
   }
 
   @Public() @Doc('Definir nova senha e encerrar todas as sessões', { body: passwordReset })
@@ -199,17 +283,9 @@ export class StaffAuthController {
     await rateLimit(this.db, 'reset-ip', req.ip ?? '', 30, 3600);
     const password_hash = await argonHash(body.password);
     const staffId = await this.db.client.$transaction(async (tx) => {
-      const link = await tx.staff_tokens.findFirst({ where: { token_hash: sha256(body.token), purpose: 'password_reset' } });
-      if (!link) throw badLink();
-      // Uma troca por vez na conta: dois links diferentes, usados juntos, não valem os dois.
-      await tx.$queryRaw`SELECT id FROM staff_users WHERE id = ${link.staff_id}::uuid FOR UPDATE`;
-      const now = new Date();
-      const { count } = await tx.staff_tokens.updateMany({ where: { id: link.id, used_at: null, expires_at: { gt: now } }, data: { used_at: now } });
-      if (!count) throw badLink();
-      // Os outros links já enviados deixam de valer.
-      await tx.staff_tokens.updateMany({ where: { staff_id: link.staff_id, purpose: 'password_reset', used_at: null }, data: { used_at: now } });
-      await tx.staff_users.update({ where: { id: link.staff_id }, data: { password_hash } });
-      return link.staff_id;
+      const id = await this.useLink(tx, body.token, 'password_reset');
+      await tx.staff_users.update({ where: { id }, data: { password_hash } });
+      return id;
     });
     await this.sessions.revokeStaff(staffId);
     await this.db.system((tx) => audit(tx, { type: 'staff', id: staffId, requestId: req.requestId }, { action: 'staff.password_reset', resource: 'staff_users', resourceId: staffId }));

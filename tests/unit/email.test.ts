@@ -72,6 +72,15 @@ describe.skipIf(!openssl)('envio por SMTP', () => {
     expect(s.seen.mail.replace(/=\r\n/g, '').split(link)).toHaveLength(4);
     expect(s.messenger.last(message.to)).toBeUndefined();
   });
+  it('confirmação de e-mail tem texto próprio', async () => {
+    const s = await server();
+    await s.messenger.send({ ...message, purpose: 'email_confirm', link: 'https://club.test/confirmar-email#token-ficticio' });
+    s.close();
+    const mail = s.seen.mail.replace(/=\r\n/g, '');
+    expect(mail.split('https://club.test/confirmar-email#token-ficticio')).toHaveLength(4);
+    expect(mail).toContain('24 horas');
+    expect(mail).not.toContain('Criar nova senha');
+  });
   it('não envia a senha nem o link se o servidor não cifra', async () => {
     const s = await server({ starttls: false });
     await expect(s.messenger.send(message)).rejects.toThrow();

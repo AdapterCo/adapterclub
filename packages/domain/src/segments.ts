@@ -10,7 +10,7 @@ const OP: Record<Compare, Prisma.Sql> = { gte: Prisma.sql`>=`, lte: Prisma.sql`<
 
 /** Visitas sem compra e compras não estornadas por inteiro. Compra que registrou visita conta uma vez. */
 export const ACTIVITY = Prisma.sql`(
-  SELECT v.occurred_at AS at, v.unit_id FROM visits v WHERE v.tenant_id = c.tenant_id AND v.tenant_customer_id = c.id AND v.purchase_id IS NULL
+  SELECT v.occurred_at AS at, v.unit_id FROM visits v WHERE v.tenant_id = c.tenant_id AND v.tenant_customer_id = c.id AND v.purchase_id IS NULL AND v.cancelled_at IS NULL
   UNION ALL
   SELECT p.confirmed_at, p.unit_id FROM purchases p WHERE p.tenant_id = c.tenant_id AND p.tenant_customer_id = c.id AND p.confirmed_at IS NOT NULL AND p.status <> 'refunded')`;
 const SALES = Prisma.sql`(
@@ -109,7 +109,7 @@ export async function metricsOf(tx: Tx, customerIds: string[]): Promise<Map<stri
     SELECT c.id, ${daysSince(LAST_ACTIVITY)}::int AS "daysSinceActivity",
       (SELECT count(*) FROM ${ACTIVITY} s)::int AS activities,
       (SELECT count(*) FROM ${ACTIVITY} s WHERE ${since(365)})::int AS "activitiesLastYear",
-      (SELECT count(*) FROM visits v WHERE v.tenant_id = c.tenant_id AND v.tenant_customer_id = c.id)::int AS visits,
+      (SELECT count(*) FROM visits v WHERE v.tenant_id = c.tenant_id AND v.tenant_customer_id = c.id AND v.cancelled_at IS NULL)::int AS visits,
       (SELECT count(*) FROM ${SALES} s)::int AS purchases,
       (SELECT coalesce(sum(s.cents), 0) FROM ${SALES} s)::float8 AS "spentCents",
       (SELECT coalesce(sum(s.cents), 0) FROM ${SALES} s WHERE ${since(365)})::float8 AS "spentLastYearCents",

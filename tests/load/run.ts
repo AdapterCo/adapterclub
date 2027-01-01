@@ -46,6 +46,7 @@ try {
   // ---------- Empresa criada pela própria API ----------
   const registered = await call({ cookie: '', origin: ADMIN, method: 'POST', url: '/auth/staff/register', body: { name: 'Carga', email: 'carga@exemplo.test', password: 'senha-ficticia-123' } });
   const owner = registered.cookie!;
+  await sql.query('UPDATE staff_users SET email_verified_at = now()');
   const as = async (method: string, url: string, body?: unknown) => {
     const r = await call({ cookie: owner, origin: ADMIN, method, url, ...(body !== undefined && { body }) });
     if (r.status >= 300) throw new Error(`${method} ${url}: ${r.status} ${JSON.stringify(r.body)}`);

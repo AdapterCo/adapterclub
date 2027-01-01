@@ -9,7 +9,7 @@ import { loadEnv } from '@club/config';
 import { Db } from '@club/db';
 import type { Wallets } from '@club/domain';
 import pg from 'pg';
-import { expect, inject } from 'vitest';
+import { expect, inject, vi } from 'vitest';
 import { DevMessenger, Messenger } from '../apps/api/src/adapters.ts';
 import { createApp } from '../apps/api/src/app.ts';
 import { WALLETS } from '../apps/api/src/wallets.ts';
@@ -121,9 +121,19 @@ export async function startApi(overrides: Record<string, string> = {}) {
       }));
       return ok(await http.patch(`/tenant/coupons/${coupon.id}/status`, { status: 'active' })) as { id: string; code: string };
     },
+    /** O link chega em segundo plano, depois da resposta do cadastro. */
+    async emailLink(email: string, purpose: 'password_reset' | 'email_confirm'): Promise<string> {
+      return vi.waitFor(() => {
+        const m = messages.last(email);
+        if (m?.channel !== 'email' || m.purpose !== purpose) throw new Error('sem e-mail');
+        return m.link.split('#')[1]!;
+      }, 5_000);
+    },
+    confirmEmail: async (owner: { http: Http; email: string }) => ok(await owner.http.post('/auth/staff/email/confirm', { token: await api.emailLink(owner.email, 'email_confirm') })),
     /** Empresa publicada, pronta para receber clientes. */
     async shop(label: string, rules: Partial<StampRules> = {}): Promise<Shop> {
       const owner = await api.owner(label);
+      await api.confirmEmail(owner);
       const program = await api.program(owner.http, rules);
       ok(await owner.http.post('/tenant/branding/publish'));
       ok(await owner.http.post('/tenant/publication', { status: 'published' }));

@@ -56,7 +56,10 @@ try {
 
     for (const shop of SHOPS) {
       const owner = client(env.ADMIN_URL);
-      await owner('POST', '/auth/staff/register', { name: `Dono ${shop.name}`, email: `dono@${shop.slug}.exemplo.test`, password: PASSWORD });
+      const email = `dono@${shop.slug}.exemplo.test`;
+      await owner('POST', '/auth/staff/register', { name: `Dono ${shop.name}`, email, password: PASSWORD });
+      // O link chega em segundo plano; aqui vale marcar direto.
+      await db.client.staff_users.updateMany({ where: { login: email }, data: { email_verified_at: new Date() } });
       await owner('POST', '/tenants', { name: shop.name, segment: shop.segment, unitName: shop.units[0] });
       await owner('POST', '/tenant/units', { name: shop.units[1], address: 'Rua Fictícia, 100' });
       const units = await owner<Json[]>('GET', '/tenant/units');

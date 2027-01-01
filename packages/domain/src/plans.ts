@@ -7,6 +7,7 @@ import {
 } from '@club/contracts';
 import { type Db, type plans, Prisma, type subscriptions, type Tx } from '@club/db';
 import { type Actor, audit, DomainConflict } from './index.ts';
+import { sweep } from './monitoring.ts';
 import { signPayload } from './webhooks.ts';
 
 const DAY = 86_400_000;
@@ -104,23 +105,24 @@ export async function changeSubscription(tx: Tx, tenantId: string, data: Omit<Pr
 
 /** Vence avaliações e períodos, e suspende quando a tolerância acaba. */
 export async function settleSubscriptions(db: Db, now = new Date()) {
-  const due = await db.system((tx) => tx.subscriptions.findMany({
-    where: { OR: [{ status: { in: ['trial', 'active', 'pending'] }, period_end: { lte: now } }, { status: { in: ['overdue', 'pending'] }, grace_until: { lte: now } }, { status: 'cancelled', period_end: { lte: now }, tenant: { status: { in: ['trial', 'active'] } } }] },
-    select: { tenant_id: true }, take: 200,
-  }));
+  const { each, finish } = sweep();
   let changed = 0;
-  for (const { tenant_id } of due) {
-    await db.system(async (tx) => {
+  await each((after, take) => db.system((tx) => tx.subscriptions.findMany({
+    where: { tenant_id: { gt: after }, OR: [{ status: { in: ['trial', 'active', 'pending'] }, period_end: { lte: now } }, { status: { in: ['overdue', 'pending'] }, grace_until: { lte: now } }, { status: 'cancelled', period_end: { lte: now }, tenant: { status: { in: ['trial', 'active'] } } }] },
+    select: { tenant_id: true }, orderBy: { tenant_id: 'asc' }, take,
+  })), (s) => s.tenant_id, async ({ tenant_id }) => {
+    changed += await db.system(async (tx) => {
       const s = await lockSubscription(tx, tenant_id);
       const ended = s.period_end !== null && s.period_end <= now;
       const graceOver = s.grace_until !== null && s.grace_until <= now;
       if ((s.status === 'overdue' || s.status === 'pending') && graceOver) await changeSubscription(tx, tenant_id, { status: 'suspended' }, SYSTEM, { reason: 'grace_ended' });
       else if ((s.status === 'trial' || s.status === 'active' || (s.status === 'pending' && !s.grace_until)) && ended) await changeSubscription(tx, tenant_id, { status: 'overdue' }, SYSTEM, { reason: 'period_ended' });
       else if (s.status === 'cancelled' && ended) await applyToTenant(tx, s, now);
-      else return;
-      changed++;
+      else return 0;
+      return 1;
     });
-  }
+  });
+  finish();
   return changed;
 }
 

@@ -1,5 +1,5 @@
 'use client';
-import { EVENT_LABEL, type IntegrationEventType, type NewWebhookSecret, WEBHOOK_EVENTS, type WebhookDelivery, type WebhookEndpoint } from '@club/contracts';
+import { EVENT_LABEL, type WebhookEventType, type NewWebhookSecret, WEBHOOK_EVENTS, type WebhookDelivery, type WebhookEndpoint } from '@club/contracts';
 import { Badge, Button, Checkbox, Dialog, Failure, Loading, Notice, Panel, TextField } from '@club/ui';
 import { api, formatDateTime, useAction, useApi } from '@club/ui/client';
 import { useEffect, useState } from 'react';
@@ -10,10 +10,10 @@ import { Secret } from './secret';
 const STATUS: Record<WebhookDelivery['status'], [string, 'ok' | 'warn' | 'danger' | 'neutral']> = { pending: ['Na fila', 'warn'], delivered: ['Entregue', 'ok'], failed: ['Falhou', 'danger'], cancelled: ['Cancelada', 'neutral'] };
 const PROBLEM: Record<string, string> = { blocked_address: 'O endereço aponta para uma rede interna.', timeout: 'O destino não respondeu em 10 segundos.', http_status: 'O destino recusou o aviso.', ECONNREFUSED: 'O destino recusou a conexão.', ENOTFOUND: 'O endereço não existe.' };
 const problem = (code: string | null, status: number | null) => (code ? `${PROBLEM[code] ?? 'Não foi possível conectar ao destino.'}${status ? ` Resposta ${status}.` : ''}` : null);
-const event = (type: string) => (type === 'webhook.ping' ? 'Teste' : EVENT_LABEL[type as IntegrationEventType]);
+const event = (type: string) => (type === 'webhook.ping' ? 'Teste' : EVENT_LABEL[type as WebhookEventType]);
 
 function Editor({ hook, onSaved }: { hook: WebhookEndpoint | null; onSaved: (s: NewWebhookSecret | null) => void }) {
-  const [events, setEvents] = useState<IntegrationEventType[]>(hook?.events ?? ['purchase.confirmed']);
+  const [events, setEvents] = useState<WebhookEventType[]>(hook?.events ?? ['purchase.confirmed']);
   const action = useAction();
   return (
     <form className="grid gap-4" noValidate onSubmit={(e) => {

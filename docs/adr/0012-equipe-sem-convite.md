@@ -2,6 +2,8 @@
 
 Situação: aceita em 27/12/2026, a pedido do proprietário. Substitui o convite de colaboradores citado na especificação.
 
+Desde a [ADR 0013](0013-conta-e-cancelamento-de-visita.md), o e-mail também confirma o endereço de quem cria a empresa, e a senha pode ser trocada estando logado.
+
 ## Decisão
 
 - Quem gerencia a equipe cadastra a pessoa com nome, e-mail e senha inicial. Ela já pode entrar. Não há convite.

@@ -58,8 +58,8 @@ export class MembersController {
   }
 
   /**
-   * Conta que vai entrar na equipe. Quem já tem conta só entra com a senha atual dela: o e-mail nunca é
-   * confirmado no cadastro, então alguém poderia criar a conta antes e ganhar acesso a esta empresa.
+   * Conta que vai entrar na equipe. Quem já tem conta só entra com a senha atual dela: dá para criar conta
+   * sem confirmar o e-mail, então alguém poderia fazer isso antes e ganhar acesso a esta empresa.
    */
   private async accountFor(tx: Tx, body: z.output<typeof memberCreate>): Promise<{ id: string; created: boolean }> {
     const taken = () => new ApiException(409, 'EMAIL_IN_USE', 'Este e-mail já tem conta no Adapter Club.', {

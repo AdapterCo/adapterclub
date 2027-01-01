@@ -96,6 +96,10 @@ export class TenantsController {
       if (status === 'published') {
         if (!(await publishedBranding(tx, ctx.tenantId))) throw conflict('BRANDING_NOT_PUBLISHED', 'Publique a personalização antes.');
         if (!(await tx.programs.count({ where: { status: 'published' } }))) throw conflict('NO_PUBLISHED_PROGRAM', 'Publique um programa de fidelidade antes.');
+        const owner = { role: 'owner', status: 'active' } as const;
+        if (!(await tx.memberships.count({ where: { ...owner, staff: { email_verified_at: { not: null } } } }))) {
+          throw conflict('EMAIL_NOT_CONFIRMED', ctx.role === 'owner' ? 'Confirme o seu e-mail antes de publicar. Enviamos um link para ele.' : 'O proprietário da empresa precisa confirmar o e-mail dele antes.');
+        }
       }
       await tx.tenants.update({ where: { id: ctx.tenantId }, data: { publication_status: status } });
       await audit(tx, ctx.actor, { tenantId: ctx.tenantId, action: `tenant.${status}`, resource: 'tenants', resourceId: ctx.tenantId });

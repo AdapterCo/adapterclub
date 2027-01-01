@@ -57,6 +57,8 @@ describe('publicação', () => {
     expect((await publish()).body.code).toBe('NO_PUBLISHED_PROGRAM');
     await api.program(owner.http);
     expect((await api.http(CARD).get(`/public/establishments/${code}`)).status).toBe(404);
+    expect((await publish()).body.code).toBe('EMAIL_NOT_CONFIRMED');
+    await api.confirmEmail(owner);
     ok(await publish());
     const page = ok(await api.http(CARD).get(`/public/establishments/${code}`));
     expect(page).toMatchObject({ code, name: 'Loja Rascunho', programs: [{ target: 5, reward: { name: 'Corte grátis' } }] });

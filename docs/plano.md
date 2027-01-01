@@ -423,6 +423,16 @@ Exclusões feitas antes desta versão não são refeitas: as respostas antigas s
 
 Verificação local: lint, tipos, build, 307 testes (1 pulado por falta de Redis) e as jornadas no Chromium. Testes novos em `refund-limits.test.ts` e `site.spec.ts` e nos arquivos de cada área. Firefox, WebKit e o ensaio do deploy só rodam no CI.
 
+### Pendências da auditoria, em 01/01/2027
+
+A pedido do proprietário, seis itens: confirmação do e-mail de quem cria a empresa, troca de senha estando logado, cancelamento de visita, duas etapas para proprietários, listas mais rápidas e rotinas que isolam erros. Ver a [ADR 0013](adr/0013-conta-e-cancelamento-de-visita.md). Migration `20261227000011_account_and_visit_cancel`, só com acréscimos.
+
+- **Compras:** a lista de compras encerradas faz a mesma quantidade de consultas para qualquer tamanho. Compra ainda aberta calcula a previsão uma a uma.
+- **"Meus cartões":** uma leitura a menos por clube, e três clubes por vez.
+- **Ao atualizar a VPS:** proprietários sem duas etapas precisam ligá-las para abrir o painel.
+
+Testes novos em `account.test.ts` e `visit-cancel.test.ts`, mais casos em `worker.test.ts`, `email.test.ts`, `journey.spec.ts` e `launch.spec.ts`. Verificação local: lint, tipos, build, 326 testes (1 pulado por falta de Redis) e 47 jornadas no Chromium. Firefox, WebKit e o ensaio do deploy só rodam no CI.
+
 ### Não executado
 
 - NFC, câmera, Safari e leitores de tela em aparelhos reais.

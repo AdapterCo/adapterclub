@@ -259,6 +259,8 @@ model staff_users {
   login             String       @unique
   name              String
   password_hash     String?
+  /// Nulo até a pessoa abrir um link enviado ao e-mail dela.
+  email_verified_at DateTime?    @db.Timestamptz(3)
   is_platform_admin Boolean      @default(false)
   status            staff_status @default(pending)
   created_at        DateTime     @default(now()) @db.Timestamptz(3)
@@ -606,6 +608,10 @@ model visits {
   purchase_id        String?  @db.Uuid
   occurred_at        DateTime @default(now()) @db.Timestamptz(3)
   created_at         DateTime @default(now()) @db.Timestamptz(3)
+  /// Registrada por engano: não conta mais em relatório, segmento nem automação.
+  cancelled_at       DateTime? @db.Timestamptz(3)
+  cancelled_by       String?   @db.Uuid
+  cancel_reason      String?
 
   unit     units            @relation(fields: [tenant_id, unit_id], references: [tenant_id, id], onDelete: Restrict)
   customer tenant_customers @relation(fields: [tenant_id, tenant_customer_id], references: [tenant_id, id], onDelete: Restrict)

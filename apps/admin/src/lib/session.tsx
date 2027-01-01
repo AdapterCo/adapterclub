@@ -53,6 +53,19 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     );
   }
   const { active } = me;
+  if (me.ownerNeedsMfa) {
+    return (
+      <main className="mx-auto grid max-w-lg gap-4 p-6">
+        <h1>Proteja sua conta primeiro</h1>
+        <p>Proprietários abrem o painel com a senha e um código do celular. Assim, quem descobrir a sua senha não mexe na empresa nem nos clientes.</p>
+        <p><Link href="/seguranca">Ligar a verificação em duas etapas</Link></p>
+        {me.tenants.filter((t) => t.id !== active.tenantId).map((t) => (
+          <Button key={t.id} tone="secondary" className="justify-self-start" onClick={() => void api('POST', '/auth/staff/select-tenant', { tenantId: t.id }).then(reload)}>Abrir {t.name}</Button>
+        ))}
+        <button type="button" className="min-h-11 justify-self-start underline underline-offset-4" onClick={() => void api('POST', '/auth/staff/logout').finally(() => router.replace('/entrar'))}>Sair</button>
+      </main>
+    );
+  }
   // A chave remonta as telas ao trocar de empresa: nenhum dado da anterior permanece.
   return <Context.Provider key={active.tenantId} value={{ me, active, can: (p) => active.permissions.includes(p), reload }}>{children}</Context.Provider>;
 }

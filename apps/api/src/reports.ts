@@ -23,7 +23,7 @@ export class OperationalReportsController {
         SELECT id, tenant_customer_id, confirmed_at, net_cents FROM purchases WHERE confirmed_at >= ${from} AND confirmed_at < ${to} AND ${unit}
       ), activity AS (
         -- Compra que também registrou visita conta uma vez.
-        SELECT tenant_customer_id, occurred_at AS at FROM visits WHERE occurred_at >= ${from} AND occurred_at < ${to} AND purchase_id IS NULL AND ${unit}
+        SELECT tenant_customer_id, occurred_at AS at FROM visits WHERE occurred_at >= ${from} AND occurred_at < ${to} AND purchase_id IS NULL AND cancelled_at IS NULL AND ${unit}
         UNION ALL SELECT tenant_customer_id, confirmed_at FROM sales
       ), per_customer AS (SELECT tenant_customer_id, count(*) AS n, max(at) AS last FROM activity GROUP BY 1)
       SELECT (SELECT count(*)::int FROM per_customer) AS "activeCustomers", (SELECT count(*)::int FROM activity) AS activities,
@@ -51,7 +51,7 @@ export class OperationalReportsController {
           coalesce(sum(a.cents) FILTER (WHERE a.kind = 'purchase'), 0)::float8 AS "salesCents", coalesce(sum(a.cents) FILTER (WHERE a.kind = 'refund'), 0)::float8 AS "refundsCents",
           count(*) FILTER (WHERE a.kind = 'redemption')::int AS redemptions
         FROM (SELECT id AS unit_id, id, name FROM units) u LEFT JOIN (
-          SELECT 'visit' AS kind, unit_id AS uid, tenant_customer_id AS customer, 0 AS cents FROM visits WHERE occurred_at >= ${start} AND occurred_at < ${end}
+          SELECT 'visit' AS kind, unit_id AS uid, tenant_customer_id AS customer, 0 AS cents FROM visits WHERE cancelled_at IS NULL AND occurred_at >= ${start} AND occurred_at < ${end}
           UNION ALL SELECT 'purchase', unit_id, tenant_customer_id, net_cents FROM purchases WHERE confirmed_at >= ${start} AND confirmed_at < ${end}
           UNION ALL SELECT 'refund', p.unit_id, NULL, r.cash_cents FROM refunds r JOIN purchases p ON p.id = r.purchase_id WHERE r.created_at >= ${start} AND r.created_at < ${end}
           UNION ALL SELECT 'redemption', unit_id, NULL, 0 FROM redemptions WHERE status = 'confirmed' AND closed_at >= ${start} AND closed_at < ${end}
@@ -98,7 +98,7 @@ export class OperationalReportsController {
     const rows = await this.db.tenant(ctx.tenantId, (tx) => tx.$queryRaw<{ cohort: string; month: string; customers: number }[]>`
       WITH activity AS (
         SELECT DISTINCT tenant_customer_id AS customer, to_char(at AT TIME ZONE ${ctx.timezone}, 'YYYY-MM') AS month FROM (
-          SELECT tenant_customer_id, occurred_at AS at FROM visits WHERE purchase_id IS NULL AND ${unit}
+          SELECT tenant_customer_id, occurred_at AS at FROM visits WHERE purchase_id IS NULL AND cancelled_at IS NULL AND ${unit}
           UNION ALL SELECT tenant_customer_id, confirmed_at FROM purchases WHERE confirmed_at IS NOT NULL AND status <> 'refunded' AND ${unit}
         ) a
       ), cohorts AS (SELECT customer, min(month) AS cohort FROM activity GROUP BY 1)

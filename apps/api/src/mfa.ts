@@ -11,6 +11,8 @@ const RECOVERY_CODES = 8;
 
 /** Em staging e produção, a administração da plataforma só abre com segundo fator. */
 export const platformNeedsMfa = (env: Env) => env.PLATFORM_MFA === 'required' || env.APP_ENV === 'staging' || env.APP_ENV === 'production';
+/** Nos mesmos ambientes, o proprietário só opera a empresa com segundo fator. */
+export const ownerNeedsMfa = (env: Env) => env.OWNER_MFA === 'required' || env.APP_ENV === 'staging' || env.APP_ENV === 'production';
 
 @Injectable()
 export class Mfa {

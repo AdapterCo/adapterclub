@@ -17,7 +17,7 @@ Nenhuma integração externa está homologada. "Simulador" quer dizer que nada s
 
 ## E-mail por SMTP
 
-Usado só para recuperar a senha ([ADR 0012](../adr/0012-equipe-sem-convite.md)). No `.env`:
+Usado para recuperar a senha ([ADR 0012](../adr/0012-equipe-sem-convite.md)) e para confirmar quem cria a empresa ([ADR 0013](../adr/0013-conta-e-cancelamento-de-visita.md)). No `.env`:
 
 ```bash
 EMAIL_PROVIDER=smtp
@@ -88,7 +88,7 @@ Content-Type: application/json
 
 ## Avisar outro sistema (webhooks de saída)
 
-Cadastre o endereço em Integrações, parte Webhooks. O corpo é `{ version, id, type, occurredAt, data }`, com os mesmos tipos da tabela acima e sem nome ou telefone.
+Cadastre o endereço em Integrações, parte Webhooks. O corpo é `{ version, id, type, occurredAt, data }`, com os mesmos tipos da tabela acima, mais `visit.cancelled`, e sem nome ou telefone. Endereços já cadastrados precisam marcar o evento novo para recebê-lo.
 
 - **Assinatura:** `Club-Signature: t=<segundos>,v1=<hmac>`. Calcule HMAC-SHA256 de `<t>.<corpo original>` com o segredo, compare em tempo constante e recuse `t` com mais de 5 minutos. Na troca de segredo vêm dois `v1` por 24 horas; aceite se um bater.
 - **Repetição:** a entrega é no mínimo uma vez e sem ordem garantida. Guarde `id` (também em `Club-Event-Id`) e ignore repetidos.

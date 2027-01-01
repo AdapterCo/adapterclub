@@ -1,6 +1,6 @@
 import { DEFAULT_POINTS_RULES } from '@club/contracts';
 import { expect, type Page, test } from '@playwright/test';
-import { ADMIN, audit, confirmInStore, join, mobile, send } from './helpers.ts';
+import { ADMIN, audit, confirmEmail, confirmInStore, join, mobile, send } from './helpers.ts';
 
 const [REFERRER, INVITED] = ['11900000088', '11900000089'];
 
@@ -18,6 +18,7 @@ test.beforeAll(async ({ browser }) => {
   owner = await (await browser.newContext({ locale: 'pt-BR' })).newPage();
   [referrer, invited] = [await mobile(browser), await mobile(browser)];
   await send(owner, ADMIN, 'POST', '/auth/staff/register', { name: 'Dona do CRM', email: 'dona.crm@exemplo.test', password: 'senha-ficticia-123' });
+  await confirmEmail(owner, 'dona.crm@exemplo.test');
   await send(owner, ADMIN, 'POST', '/tenants', { name: 'Salão Modelo', segment: 'Salão de beleza', unitName: 'Matriz' });
   const { id } = await send<{ id: string }>(owner, ADMIN, 'POST', '/tenant/programs', { type: 'points', name: 'Pontos', rules: DEFAULT_POINTS_RULES });
   await send(owner, ADMIN, 'POST', `/tenant/programs/${id}/publish`);

@@ -5,7 +5,7 @@ import { effectivePermissions, type Feature, FEATURE_LABEL, type IntegrationScop
 import { Db, type integrations, type tenants } from '@club/db';
 import { entitlements } from '@club/domain';
 import type { Request, Response } from 'express';
-import { Mfa, platformNeedsMfa } from './mfa.ts';
+import { Mfa, ownerNeedsMfa, platformNeedsMfa } from './mfa.ts';
 import { type Actor, ApiException, audit, ENV, type Env, forbidden, newToken, rateLimit, sha256 } from './core.ts';
 
 export type Kind = 'staff' | 'customer';
@@ -220,6 +220,9 @@ export class AccessGuard implements CanActivate {
       return true;
     }
     const ctx = await this.loadTenant(base);
+    if (ctx.role === 'owner' && ownerNeedsMfa(this.env) && !(await this.mfa.enabled(ctx.staffId))) {
+      throw new ApiException(403, 'OWNER_MFA', 'Ligue a verificação em duas etapas para abrir o painel.');
+    }
     if (rule.permissions?.some((p) => !ctx.permissions.has(p))) throw forbidden();
     const reads = req.method === 'GET';
     if (ctx.support && !reads) throw forbidden('O acesso de suporte permite só consultar.');

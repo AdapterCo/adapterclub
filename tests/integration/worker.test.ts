@@ -1,9 +1,10 @@
 import { randomUUID } from 'node:crypto';
 import { Queue, Worker } from 'bullmq';
 import { Redis } from 'ioredis';
+import { settleSubscriptions, sweep } from '@club/domain';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { cleanup, expireDue, relayOutbox } from '../../apps/worker/src/jobs.ts';
-import { type Api, ok, startApi } from '../support.ts';
+import { cleanup, expireDue, relayOutbox, settleReferrals } from '../../apps/worker/src/jobs.ts';
+import { type Api, ok, type Shop, startApi } from '../support.ts';
 
 let api: Api;
 beforeAll(async () => {
@@ -54,6 +55,69 @@ describe('vencimentos', () => {
     await api.sql('COMMIT');
     expect((await run).grants).toBe(0);
     expect(await events()).toBe(before);
+  });
+});
+
+describe('rotina com um item que falha', () => {
+  /** Faz o banco recusar uma mudança só na empresa `tenantId`. */
+  async function refusing(table: string, tenantId: string, run: () => Promise<void>) {
+    await api.sql(`CREATE OR REPLACE FUNCTION recusa_item() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'falha com dado sensível'; END $$`);
+    await api.sql(`CREATE TRIGGER recusa_item BEFORE UPDATE ON ${table} FOR EACH ROW WHEN (NEW.tenant_id = '${tenantId}') EXECUTE FUNCTION recusa_item()`);
+    try {
+      await run();
+    } finally {
+      await api.sql(`DROP TRIGGER recusa_item ON ${table}`);
+    }
+  }
+  const failure = expect.objectContaining({ name: 'PartialFailure', code: expect.stringMatching(/^1x /) });
+
+  it('vencimentos: o resto vence, a falha aparece e o item volta na próxima passada', async () => {
+    const shops: Shop[] = [];
+    for (const label of ['Ruim', 'Boa A', 'Boa B']) {
+      const shop = await api.shop(`Vence ${label}`, { target: 2, stampsPerVisit: 2 });
+      const member = await api.member(shop.code);
+      ok(await shop.http.post('/tenant/visits', { customerId: member.cardId, unitId: shop.unitId }));
+      shops.push(shop);
+    }
+    const left = async () => (await api.sql("SELECT tenant_id FROM reward_grants WHERE status = 'available' AND expires_at <= now()")).map((r) => r.tenant_id as string);
+    await api.sql("UPDATE reward_grants SET expires_at = now() - interval '1 second' WHERE tenant_id = ANY($1::uuid[])", [shops.map((s) => s.tenantId)]);
+    await refusing('reward_grants', shops[0]!.tenantId, async () => {
+      await expect(expireDue(api.db)).rejects.toEqual(failure);
+      expect(await left()).toEqual([shops[0]!.tenantId]);
+    });
+    expect((await expireDue(api.db)).grants).toBe(1);
+  });
+
+  it('indicações e assinaturas: a mesma proteção', async () => {
+    const shops: string[] = [];
+    for (const label of ['Ruim', 'Boa A', 'Boa B']) {
+      const shop = await api.shop(`Indicação ${label}`, { target: 10 });
+      const points = await api.valueProgram(shop.http, 'points');
+      await api.referralProgram(shop.http, { qualifyDays: 5, referrer: { kind: 'points', programId: points, amount: 10 }, referred: { kind: 'points', programId: points, amount: 10 } });
+      await api.invited(shop.code, await api.refCode(await api.member(shop.code)));
+      shops.push(shop.tenantId);
+    }
+    await api.sql("UPDATE referrals SET associated_at = now() - interval '6 days' WHERE tenant_id = ANY($1::uuid[])", [shops]);
+    await refusing('referrals', shops[0]!, async () => {
+      await expect(settleReferrals(api.db)).rejects.toEqual(failure);
+    });
+    expect((await settleReferrals(api.db)).expired).toBe(1);
+
+    await api.sql("UPDATE subscriptions SET period_end = now() - interval '1 second' WHERE tenant_id = ANY($1::uuid[])", [shops]);
+    await refusing('subscriptions', shops[0]!, async () => {
+      await expect(settleSubscriptions(api.db)).rejects.toEqual(failure);
+      expect((await api.sql("SELECT tenant_id FROM subscriptions WHERE status = 'overdue' ORDER BY tenant_id")).map((r) => r.tenant_id)).toEqual(shops.slice(1).toSorted());
+    });
+    expect(await settleSubscriptions(api.db)).toBe(1);
+  });
+
+  it('percorre todas as páginas, mesmo com a primeira inteira falhando', async () => {
+    const ids = Array.from({ length: 450 }, () => randomUUID()).toSorted();
+    const done: string[] = [];
+    const { each, finish } = sweep();
+    await each((after, take) => Promise.resolve(ids.filter((i) => i > after).slice(0, take)), (i) => i, (i) => (ids.indexOf(i) < 200 ? Promise.reject(new TypeError('segredo')) : Promise.resolve(done.push(i))));
+    expect(done).toHaveLength(250);
+    expect(finish).toThrow(expect.objectContaining({ code: '200x TypeError' }));
   });
 });
 

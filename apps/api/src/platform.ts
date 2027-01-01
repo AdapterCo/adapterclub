@@ -116,7 +116,7 @@ export class PlatformController {
       const subscriptions = await tx.subscriptions.groupBy({ by: ['status'], _count: true });
       return {
         tenants: Object.fromEntries(tenants.map((t) => [t.status, t._count])), subscriptions: Object.fromEntries(subscriptions.map((s) => [s.status, s._count])),
-        customers: await tx.tenant_customers.count({ where: { anonymized_at: null } }), visits30: await tx.visits.count({ where: { occurred_at: { gte: since } } }), purchases30: await tx.purchases.count({ where: { confirmed_at: { gte: since } } }),
+        customers: await tx.tenant_customers.count({ where: { anonymized_at: null } }), visits30: await tx.visits.count({ where: { cancelled_at: null, occurred_at: { gte: since } } }), purchases30: await tx.purchases.count({ where: { confirmed_at: { gte: since } } }),
       };
     });
   }
@@ -161,7 +161,7 @@ export class PlatformController {
       const support = await tx.support_accesses.findFirst({ where: { tenant_id: id, staff_id: ctx.staffId, ended_at: null, expires_at: { gt: new Date() } } });
       return {
         ...toTenant(t), segment: t.segment, timezone: t.timezone, graceUntil: iso(t.subscription!.grace_until), overrides: overridesOf(t.subscription!), features: [...rights.features], usage: await usageOf(tx, id, rights),
-        activity: { visits30: await tx.visits.count({ where: { tenant_id: id, occurred_at: { gte: since } } }), purchases30: await tx.purchases.count({ where: { tenant_id: id, confirmed_at: { gte: since } } }), lastActivityAt: iso(last._max.last_activity_at) },
+        activity: { visits30: await tx.visits.count({ where: { tenant_id: id, cancelled_at: null, occurred_at: { gte: since } } }), purchases30: await tx.purchases.count({ where: { tenant_id: id, confirmed_at: { gte: since } } }), lastActivityAt: iso(last._max.last_activity_at) },
         channels: await this.channels(tx, id), support: support && { id: support.id, reason: support.reason, expiresAt: support.expires_at.toISOString() },
       };
     });

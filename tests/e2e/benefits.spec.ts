@@ -1,7 +1,7 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, type Page, test } from '@playwright/test';
 import { PORTS } from '../../playwright.config.ts';
-import { PHONE as DEVICE } from './helpers.ts';
+import { confirmEmail, PHONE as DEVICE } from './helpers.ts';
 
 const ADMIN = `http://localhost:${PORTS.site}`;
 const CARD = `http://localhost:${PORTS.site}`;
@@ -38,6 +38,7 @@ test.beforeAll(async ({ browser }) => {
   owner = await (await browser.newContext({ locale: 'pt-BR' })).newPage();
   customer = await (await browser.newContext(DEVICE)).newPage();
   await send(owner, ADMIN, 'POST', '/auth/staff/register', { name: 'Dono Fictício', email: 'dono.beneficios@exemplo.test', password: 'senha-ficticia-123' });
+  await confirmEmail(owner, 'dono.beneficios@exemplo.test');
   await send(owner, ADMIN, 'POST', '/tenants', { name: 'Café Modelo', segment: 'Cafeteria', unitName: 'Praça' });
   await send(owner, ADMIN, 'POST', '/tenant/branding/publish');
   link = (await send<{ url: string }>(owner, ADMIN, 'GET', '/tenant/capture-link')).url;

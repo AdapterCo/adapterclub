@@ -5,7 +5,7 @@ import path from 'node:path';
 import { DEFAULT_POINTS_RULES } from '@club/contracts';
 import { expect, type Page, test } from '@playwright/test';
 import { PORTS } from '../../playwright.config.ts';
-import { ADMIN, audit, confirmInStore, join, mobile, send } from './helpers.ts';
+import { ADMIN, audit, confirmEmail, confirmInStore, join, mobile, send } from './helpers.ts';
 
 test.describe.configure({ mode: 'serial' });
 
@@ -34,6 +34,7 @@ test.beforeAll(async ({ browser }) => {
   const page = async () => (await browser.newContext({ locale: 'pt-BR' })).newPage();
   [owner, admin, customer] = [await page(), await page(), await mobile(browser)];
   await send(owner, ADMIN, 'POST', '/auth/staff/register', { name: 'Dono das Integrações', email: 'dono.integra@exemplo.test', password: 'senha-ficticia-123' });
+  await confirmEmail(owner, 'dono.integra@exemplo.test');
   await send(owner, ADMIN, 'POST', '/tenants', { name: 'Empório Modelo', segment: 'Mercado', unitName: 'Matriz' });
   const { id } = await send<{ id: string }>(owner, ADMIN, 'POST', '/tenant/programs', { type: 'points', name: 'Pontos', rules: { ...DEFAULT_POINTS_RULES, pendingDays: 0 } });
   await send(owner, ADMIN, 'POST', `/tenant/programs/${id}/publish`);

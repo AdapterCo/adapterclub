@@ -48,6 +48,34 @@ test('dona liga a verificação em duas etapas e guarda os códigos', async () =
   await expect(page.getByText('Restam 8 códigos')).toBeVisible();
 });
 
+test('dona troca a senha sem sair da conta', async () => {
+  await page.getByLabel('Senha atual').fill('errada-errada');
+  await page.getByLabel('Nova senha').fill('senha-provisoria-456');
+  await page.getByRole('button', { name: 'Trocar senha' }).click();
+  await expect(page.getByText('Senha incorreta')).toBeVisible();
+  for (const [from, to] of [[PASSWORD, 'senha-provisoria-456'], ['senha-provisoria-456', PASSWORD]] as const) {
+    await page.getByLabel('Senha atual').fill(from);
+    await page.getByLabel('Nova senha').fill(to);
+    await page.getByRole('button', { name: 'Trocar senha' }).click();
+    await expect(page.getByLabel('Senha atual')).toHaveValue('');
+    await expect(page.getByText('Senha trocada.')).toBeVisible();
+  }
+});
+
+test('proprietário sem duas etapas é levado a ligar antes de abrir o painel', async () => {
+  // O ambiente de teste não exige; a resposta é a que staging e produção dariam. A recusa no servidor está em account.test.ts.
+  await page.route('**/v1/auth/staff/me', async (route) => {
+    const response = await route.fetch();
+    await route.fulfill({ response, json: { ...(await response.json()), ownerNeedsMfa: true } });
+  });
+  await page.goto(ADMIN);
+  await expect(page.getByRole('heading', { name: 'Proteja sua conta primeiro' })).toBeVisible();
+  await audit(page, 'painel-exige-duas-etapas');
+  await page.getByRole('link', { name: 'Ligar a verificação em duas etapas' }).click();
+  await expect(page.getByRole('heading', { name: 'Segurança da conta' })).toBeVisible();
+  await page.unroute('**/v1/auth/staff/me');
+});
+
 test('entrar pede o código, recusa o errado e aceita o de recuperação', async () => {
   await page.goto(ADMIN);
   await page.getByRole('button', { name: 'Sair' }).click();

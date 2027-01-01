@@ -8,10 +8,10 @@ import {
   calculateEarning, type CashbackRules, describeCoupon, type Earning, formatCents, inScope, type Page, type PurchaseConfirmed, purchaseConfirm, purchaseCreate,
   purchaseQuery, type PurchaseView, refundCreate, refundedShare, type RefundResult, type ValueType,
 } from '@club/contracts';
-import { Db, type loyalty_accounts, type purchases, type tenant_customers, type Tx } from '@club/db';
+import { Db, type loyalty_accounts, type Prisma, type purchases, type tenant_customers, type Tx } from '@club/db';
 import {
   accruesAt, closeOpenPurchase, consumeCredit, credit, expireLots, isValue, issuedToday, type LiveVersion, liveVersions, lockAccount, releaseCoupon, releaseStale,
-  reserveCredit, openReferral, qualifyReferral, referralOfPurchase, refundReferral, restoreCredit, reverseEarning, reverseStamps, STACKING_SKIPPED, stackingGate, stampVisit, valueRulesOf,
+  reserveCredit, openReferral, qualifyReferral, referralOfEvent, refundReferral, restoreCredit, reverseEarning, reverseStamps, STACKING_SKIPPED, stackingGate, stampVisit, valueRulesOf,
 } from '@club/domain';
 import type { z } from 'zod';
 import { assertUnit, Ctx, IdempotencyKey, Staff, type TenantCtx } from './access.ts';
@@ -22,7 +22,9 @@ import { audit, conflict, cursorFilter, Doc, emit, forbidden, Id, idempotent, in
 const DAY = 86_400_000;
 /** Sistema que registrou a operação. A dupla origem e identificador é única por empresa. */
 export type Origin = { source: string; externalId: string };
-const include = { customer: true, unit: true, items: true, refunds: { orderBy: { created_at: 'asc' as const } }, usages: { include: { coupon: true, campaign: true } } };
+const include = { customer: true, unit: true, items: true, refunds: { orderBy: { created_at: 'asc' as const } }, usages: { include: { coupon: true, campaign: true } } } satisfies Prisma.purchasesInclude;
+type FullPurchase = Prisma.purchasesGetPayload<{ include: typeof include }>;
+type PurchaseLot = Prisma.benefit_lotsGetPayload<{ include: { account: { include: { program: true } } } }>;
 
 /** Versão atual das regras, mesmo com o programa pausado: saldo conquistado continua utilizável. */
 export async function currentRules(tx: Tx, programId: string, type: ValueType) {
@@ -59,8 +61,22 @@ export class PurchasesService {
   private noEarnings = (usage: { rules_snapshot: unknown } | undefined) => usage !== undefined && !couponRulesOf({ rules: usage.rules_snapshot }).earnsBenefits;
 
   private async view(tx: Tx, id: string, timezone: string): Promise<PurchaseView> {
-    const p = await tx.purchases.findUnique({ where: { id }, include });
-    if (!p) throw notFound('Compra');
+    const [view] = await this.views(tx, [id], timezone);
+    if (!view) throw notFound('Compra');
+    return view;
+  }
+
+  /** Várias compras com poucas consultas. Só a compra em atendimento, que é rara, calcula a previsão uma a uma. */
+  private async views(tx: Tx, ids: string[], timezone: string): Promise<PurchaseView[]> {
+    const found = await tx.purchases.findMany({ where: { id: { in: ids } }, include, orderBy: { id: 'desc' } });
+    const closed = found.filter((p) => p.status !== 'open' && p.confirmed_at).map((p) => p.id);
+    const lots = closed.length ? await tx.benefit_lots.findMany({ where: { purchase_id: { in: closed } }, include: { account: { include: { program: true } } }, orderBy: { id: 'asc' } }) : [];
+    const views: PurchaseView[] = [];
+    for (const p of found) views.push(await this.toView(tx, p, lots.filter((l) => l.purchase_id === p.id), timezone));
+    return views;
+  }
+
+  private async toView(tx: Tx, p: FullPurchase, lots: PurchaseLot[], timezone: string): Promise<PurchaseView> {
     const usage = p.usages[0];
     let earnings: Earning[] = [];
     if (p.status === 'open' && !this.noEarnings(usage)) {
@@ -74,7 +90,6 @@ export class PurchasesService {
         earnings.push(allowed ? e : { ...e, amount: 0, pendingUntil: null, skipped: STACKING_SKIPPED });
       }
     } else if (p.confirmed_at) {
-      const lots = await tx.benefit_lots.findMany({ where: { purchase_id: id }, include: { account: { include: { program: true } } }, orderBy: { id: 'asc' } });
       const now = new Date();
       earnings = lots.map((l) => ({
         programId: l.account.program_id, type: l.account.program.type as ValueType, name: l.account.program.name, amount: Number(l.granted),
@@ -263,7 +278,7 @@ export class PurchasesService {
 
   async refundIn(tx: Tx, ctx: TenantCtx, id: string, body: z.output<typeof refundCreate>, event: 'purchase.refunded' | 'purchase.cancelled' = 'purchase.refunded'): Promise<RefundResult> {
     const { purchase } = await this.lock(tx, ctx, id);
-    const referral = await referralOfPurchase(tx, id);
+    const referral = await referralOfEvent(tx, id);
     if (purchase.status !== 'confirmed' && purchase.status !== 'partially_refunded') {
       throw conflict('PURCHASE_NOT_REFUNDABLE', purchase.status === 'refunded' ? 'Esta compra já foi estornada por inteiro.' : 'Só uma compra confirmada pode ser estornada.');
     }
@@ -334,9 +349,7 @@ export class PurchasesService {
         orderBy: { id: 'desc' }, take: q.limit + 1, select: { id: true },
       });
       const { items, nextCursor } = page(rows, q.limit, (r) => r.id);
-      const views: PurchaseView[] = [];
-      for (const id of items) views.push(await this.view(tx, id, ctx.timezone));
-      return { items: views, nextCursor };
+      return { items: items.length ? await this.views(tx, items, ctx.timezone) : [], nextCursor };
     });
   }
 }

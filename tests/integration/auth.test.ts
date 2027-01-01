@@ -68,6 +68,7 @@ describe('operador', () => {
   });
   it('trocar a senha invalida os outros links enviados, mesmo usados ao mesmo tempo', async () => {
     const { email } = await api.owner('Links');
+    await api.emailLink(email, 'email_confirm');
     const http = api.http(ADMIN);
     const link = async () => {
       const before = api.messages.last(email);
@@ -112,9 +113,7 @@ describe('operador', () => {
     const anon = api.http(ADMIN);
     expect((await anon.post('/auth/staff/password/forgot', { email: 'ninguem@exemplo.test' })).status).toBe(202);
     expect((await anon.post('/auth/staff/password/forgot', { email: owner.email })).status).toBe(202);
-    // O envio acontece depois da resposta.
-    const message = await vi.waitFor(() => { const m = api.messages.last(owner.email); if (!m) throw new Error('sem e-mail'); return m; });
-    const token = message.channel === 'email' ? message.link.split('#')[1] : '';
+    const token = await api.emailLink(owner.email, 'password_reset');
     expect(api.messages.last('ninguem@exemplo.test')).toBeUndefined();
     ok(await anon.post('/auth/staff/password/reset', { token, password: 'nova-senha-ficticia' }));
     expect((await anon.post('/auth/staff/password/reset', { token, password: 'outra-senha-ficticia' })).body.code).toBe('INVALID_LINK');
@@ -127,7 +126,7 @@ describe('operador', () => {
     const ask = (email: string) => down.http(ADMIN).post('/auth/staff/password/forgot', { email });
     const [known, unknown] = [await ask(owner.email), await ask('ninguem@exemplo.test')];
     expect([known.status, known.body]).toEqual([202, unknown.body]);
-    await vi.waitFor(async () => expect(await down.sql('SELECT 1 FROM staff_tokens')).toHaveLength(1));
+    await vi.waitFor(async () => expect(await down.sql("SELECT 1 FROM staff_tokens WHERE purpose = 'password_reset'")).toHaveLength(1));
     await down.stop();
   });
 });

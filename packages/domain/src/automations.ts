@@ -29,7 +29,7 @@ function events({ ruleId, definition: { trigger: t, benefit }, timezone, since, 
     case 'activity': case 'returned': {
       const type = t.type === 'activity' ? t.event : 'any';
       // Compra que também registrou visita é um acontecimento só, exceto quando o gatilho pede visitas.
-      const visits = Prisma.sql`SELECT v.id, v.tenant_customer_id, v.unit_id, v.occurred_at AS at FROM visits v WHERE ${within(Prisma.sql`v.occurred_at`)} ${type === 'any' ? Prisma.sql`AND v.purchase_id IS NULL` : Prisma.empty}`;
+      const visits = Prisma.sql`SELECT v.id, v.tenant_customer_id, v.unit_id, v.occurred_at AS at FROM visits v WHERE v.cancelled_at IS NULL AND ${within(Prisma.sql`v.occurred_at`)} ${type === 'any' ? Prisma.sql`AND v.purchase_id IS NULL` : Prisma.empty}`;
       const purchases = Prisma.sql`SELECT p.id, p.tenant_customer_id, p.unit_id, p.confirmed_at FROM purchases p WHERE ${within(Prisma.sql`p.confirmed_at`)} AND p.status <> 'refunded'`;
       const source = type === 'visit' ? visits : type === 'purchase' ? Prisma.sql`SELECT id, tenant_customer_id, unit_id, confirmed_at AS at FROM (${purchases}) z` : Prisma.sql`${visits} UNION ALL ${purchases}`;
       const gap = t.type === 'returned' ? Prisma.sql`AND (SELECT max(s.at) FROM ${ACTIVITY} s WHERE s.at < e.at) <= e.at - make_interval(days => ${t.days}::int)` : Prisma.empty;

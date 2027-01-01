@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { DEFAULT_STAMP_RULES } from '@club/contracts';
 import { type Browser, expect, type Page, test } from '@playwright/test';
-import { ADMIN, audit, CARD, join, PHONE, send } from './helpers.ts';
+import { ADMIN, audit, CARD, confirmEmail, join, PHONE, send } from './helpers.ts';
 
 test.describe.configure({ mode: 'serial' });
 
@@ -17,6 +17,7 @@ test.beforeAll(async ({ browser }) => {
   iphone = await phone(browser, 'Mozilla/5.0 (iPhone; CPU iPhone OS 26_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.0 Mobile/15E148 Safari/604.1');
   android = await phone(browser, 'Mozilla/5.0 (Linux; Android 16; Pixel 9) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Mobile Safari/537.36');
   await send(owner, ADMIN, 'POST', '/auth/staff/register', { name: 'Dono das Carteiras', email: 'dono.carteiras@exemplo.test', password: 'senha-ficticia-123' });
+  await confirmEmail(owner, 'dono.carteiras@exemplo.test');
   await send(owner, ADMIN, 'POST', '/tenants', { name: 'Padaria Modelo', segment: 'Padaria', unitName: 'Balcão' });
   const { id: rewardId } = await send<{ id: string }>(owner, ADMIN, 'POST', '/tenant/rewards', { kind: 'product', name: 'Café grátis' });
   const { id } = await send<{ id: string }>(owner, ADMIN, 'POST', '/tenant/programs', { type: 'stamp', name: 'Cartão do café', rewardId, rules: { ...DEFAULT_STAMP_RULES, minIntervalMinutes: 0 } });

@@ -8,7 +8,8 @@
 | Rota esquecida sem proteção | Rota sem decorator de acesso é negada |
 | Sessão roubada | Cookie HttpOnly e SameSite=Lax, token guardado como hash, rotação com detecção de reuso |
 | CSRF | Conferência de `Origin` em toda mutação |
-| Senha do operador descoberta | Verificação em duas etapas opcional; obrigatória para a administração em staging e produção ([ADR 0008](../adr/0008-preparacao-lancamento.md)) |
+| Senha do operador descoberta | Verificação em duas etapas, obrigatória em staging e produção para proprietários ([ADR 0013](../adr/0013-conta-e-cancelamento-de-visita.md)) e para a administração ([ADR 0008](../adr/0008-preparacao-lancamento.md)); opcional para o resto da equipe |
+| Empresa criada com o e-mail de outra pessoa | Só vai ao ar depois que um proprietário confirma o e-mail |
 | Página enviando dados a outro servidor | CSP limita as conexões à própria API |
 | Força bruta | Login: 10 tentativas por conta e rede, 60 por rede e 100 por conta a cada 15 minutos. Limites por IP e telefone; OTP com tentativas limitadas; senhas em Argon2 |
 | Descobrir quem tem conta | Respostas iguais em OTP e recuperação de senha. Exceção aceita: o cadastro mostra se o número já tem cartão naquele clube, com limite por IP |

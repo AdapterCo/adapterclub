@@ -143,7 +143,7 @@ export const referralQuery = z.object({
 /** Motivos gravados pelo sistema. Rejeição e reversão manuais guardam o texto da equipe. */
 export const REFERRAL_REASON: Record<string, string> = {
   window_expired: 'Cadastro fora do prazo do link', qualification_expired: 'Sem visita ou compra dentro do prazo', self_referral: 'Os dados indicam a mesma pessoa', repeated_account: 'A pessoa já participou do clube',
-  referrer_inactive: 'Quem indicou está inativo', refunded: 'A compra que qualificou foi estornada', customer_removed: 'Cadastro removido', monthly_limit: 'Limite mensal de quem indica', customer_inactive: 'Cliente inativo',
+  referrer_inactive: 'Quem indicou está inativo', refunded: 'A compra que qualificou foi estornada', visit_cancelled: 'A visita que qualificou foi cancelada', customer_removed: 'Cadastro removido', monthly_limit: 'Limite mensal de quem indica', customer_inactive: 'Cliente inativo',
   program_unavailable: 'Programa pausado', program_completed: 'O cartão já foi completado e não se repete', coupon_unavailable: 'Campanha de cupom fora do ar', reward_unavailable: 'Recompensa inativa ou sem estoque', already_used: 'O benefício já tinha sido usado',
 };
 export const referralReason = z.object({ reason: text(300, 3) });

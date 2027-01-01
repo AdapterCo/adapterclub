@@ -14,6 +14,7 @@ O andamento está em [`docs/plano.md`](docs/plano.md) e as decisões técnicas e
 - Deploy atrás do Traefik existente, em um só domínio (`club.adapterco.com.br`), por decisão do proprietário em 27/12/2026. Substitui o Nginx e os subdomínios da especificação. Ver [ADR 0009](docs/adr/0009-traefik-dominio-unico.md).
 - O cliente entra sem código por mensagem e a equipe o confirma na loja, por decisão do proprietário em 27/12/2026. Antes disso ele acumula, mas não usa benefícios nem recebe mensagens. Ver [ADR 0010](docs/adr/0010-confirmacao-na-loja.md).
 - A equipe é cadastrada direto, com senha inicial e sem convite, e o e-mail só recupera senha, por decisão do proprietário em 27/12/2026. Ver [ADR 0012](docs/adr/0012-equipe-sem-convite.md).
+- Desde 01/01/2027, o e-mail também confirma quem cria a empresa, exigido para publicar, e proprietários precisam de duas etapas em staging e produção. Ver [ADR 0013](docs/adr/0013-conta-e-cancelamento-de-visita.md).
 
 ## Invariantes (não quebrar)
 

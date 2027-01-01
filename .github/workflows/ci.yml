@@ -42,7 +42,7 @@ jobs:
 
   browsers:
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 45
     strategy: { fail-fast: false, matrix: { browser: [firefox, webkit] } }
     steps:
       - uses: actions/checkout@v5
@@ -50,14 +50,20 @@ jobs:
       - uses: actions/setup-node@v5
         with: { node-version: 24, cache: pnpm }
       - run: pnpm install --frozen-lockfile
+      - uses: actions/cache@v4
+        with: { path: ~/.cache/ms-playwright, key: "playwright-${{ matrix.browser }}-${{ hashFiles('pnpm-lock.yaml') }}" }
       - name: Instalar o navegador
-        # O download às vezes trava: cada tentativa tem 4 minutos.
+        # O download às vezes trava. As bibliotecas do sistema vão à parte: interrompidas no meio, elas derrubavam as outras tentativas.
         run: |
-          for n in 1 2 3; do
-            timeout --kill-after=10 240 pnpm exec playwright install --with-deps ${{ matrix.browser }} && exit 0
-            echo "::warning title=Navegador::tentativa $n não terminou"
-          done
-          exit 1
+          tentar() {
+            for n in 1 2 3; do
+              timeout --kill-after=10 "$1" pnpm exec playwright "$2" ${{ matrix.browser }} && return 0
+              echo "::warning title=Navegador::$2, tentativa $n não terminou"
+            done
+            return 1
+          }
+          tentar 240 install
+          tentar 600 install-deps
       - run: pnpm test:e2e
         env: { E2E_BROWSER: "${{ matrix.browser }}" }
 

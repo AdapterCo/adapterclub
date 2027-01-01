@@ -1,4 +1,5 @@
 /** Página pública do estabelecimento e área do cliente. */
+import { randomUUID } from 'node:crypto';
 import { Body, Controller, Get, HttpCode, Inject, Param, Patch, Post, Query, Req, Res } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
 import {
@@ -91,9 +92,11 @@ export class PublicController {
     if (!phone) throw invalid('phone', 'Informe o celular com DDD');
     // Contato só existe para quem já digitou o código recebido naquele número.
     const proven = contact?.value === phone;
-    const customerId = session?.customer_id ?? (await this.db.client.customers.create({ data: {} })).id;
+    const customerId = session?.customer_id ?? randomUUID();
     const actor: Actor = { type: 'customer', id: customerId, requestId: req.requestId };
     const result = await this.db.tenant(tenant.id, async (tx): Promise<JoinResult> => {
+      // Na mesma transação: cadastro recusado não deixa identidade solta.
+      if (!session) await tx.customers.create({ data: { id: customerId } });
       const [created] = await tx.tenant_customers.createManyAndReturn({
         data: {
           tenant_id: tenant.id, customer_id: customerId, name: body.name, phone, confirmed_at: proven ? new Date() : null,

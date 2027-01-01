@@ -4,14 +4,16 @@ Fonte: seção 14 de [`instrucao.md`](../instrucao.md). Todas as fases são obri
 
 | Fase | Situação |
 |---|---|
-| 0. Fundação | Concluída, com validação de Docker e CI pendente |
+| 0. Fundação | Concluída |
 | 1. Captação e carimbos | Concluída localmente, com homologação externa pendente |
 | 2. Benefícios | Concluída localmente |
 | 3. CRM e indicações | Concluída localmente |
 | 4. Retenção | Concluída localmente, com homologação do WhatsApp pendente |
 | 5. Carteiras | Concluída localmente, com homologação da Apple e do Google pendente |
 | 6. Integrações e SaaS | Concluída localmente, com homologação de PDVs, lojas virtuais e cobrança pendente |
-| 7. Preparação do lançamento | Parte local concluída; staging, aparelhos e produção dependem do proprietário |
+| 7. Preparação do lançamento | Em staging na VPS; aparelhos, revisões e produção dependem do proprietário |
+
+> **Atualização de 01/01/2027:** os registros de cada fase contam o que valia na data deles. Depois disso, worker com Redis, Docker, CI, Firefox, WebKit, cópia e restauração passaram no GitHub, e o sistema roda na VPS em staging. Continuam sem teste: câmera, NFC, Safari e leitores de tela em aparelhos reais. O que falta está no [roteiro de lançamento](launch/README.md).
 
 ## Fases 0 e 1: registro de 27/12/2026
 
@@ -402,6 +404,24 @@ O proprietário recusou a aparência anterior e aprovou a identidade do Adapter 
 O CI também mostrou um defeito antigo: dois cadastros quase simultâneos da mesma pessoa na equipe podiam ser aceitos, e o segundo regravava o perfil. O cadastro agora usa a trava da empresa, com teste em `auth.test.ts`.
 
 Verificação local: lint, tipos, build, 298 testes (1 pulado por falta de Redis) e 44 jornadas no Chromium, com WCAG e larguras de 375 e 320 px. Firefox, WebKit e o ensaio do deploy só rodam no CI.
+
+### Correções da auditoria, em 01/01/2027
+
+| Problema | Correção |
+|---|---|
+| Trocar a senha não cancelava os outros links de recuperação | A troca invalida todos, com uma por vez na conta |
+| Atendente podia passar o cartão de um cliente para o próprio celular sem alerta | Cada liberação abre um alerta em Pendências, com o cliente e quem liberou. Não bloqueia: a loja continua liberando na hora |
+| Errar a senha de alguém trancava a conta | O limite de 10 vale por conta e rede; 100 por conta, somando todas. Um ataque de dez ou mais redes ainda pode trancar por até 15 minutos |
+| Nome de cliente excluído ficava nas respostas guardadas para repetição | O nome é trocado na exclusão. O registro fica, para a chave repetida não refazer a operação |
+| Estorno não devolvia o limite diário nem o intervalo | O que foi estornado deixa de contar, em carimbos, pontos e cashback. Cartão já completo continua contando |
+| Um evento com erro no banco travava a fila de todas as empresas | Ponto de retorno por evento: só ele é reagendado |
+| Identidades vazias de aparelho se acumulavam | Cadastro recusado não cria nenhuma. As que não têm cartão nem pedido aberto somem 30 dias depois de criadas |
+| `/v1/docs` público em staging | Só existe em desenvolvimento e teste |
+| Painel e cartão sem HSTS, e 404 em inglês | Cabeçalho igual ao da API e página própria em português |
+
+Exclusões feitas antes desta versão não são refeitas: as respostas antigas somem sozinhas 30 dias depois da operação.
+
+Verificação local: lint, tipos, build, 307 testes (1 pulado por falta de Redis) e as jornadas no Chromium. Testes novos em `refund-limits.test.ts` e `site.spec.ts` e nos arquivos de cada área. Firefox, WebKit e o ensaio do deploy só rodam no CI.
 
 ### Não executado
 

@@ -97,6 +97,15 @@ export async function rateLimit(db: Db, bucket: string, subject: string, limit: 
   }
 }
 
+/**
+ * Toda conferência de senha por e-mail. O limite curto é por conta e rede: quem erra de propósito não tranca o dono, que está em outra rede.
+ * O limite largo por conta freia tentativas espalhadas por muitas redes.
+ */
+export async function loginLimit(db: Db, email: string, ip: string) {
+  await rateLimit(db, 'login-account-ip', `${email}:${ip}`, 10, 900);
+  await rateLimit(db, 'login-account', email, 100, 900);
+}
+
 export const page = <T extends { id: string }, R>(rows: T[], limit: number, map: (row: T) => R) => ({
   items: rows.slice(0, limit).map(map),
   nextCursor: rows.length > limit ? rows[limit - 1]!.id : null,

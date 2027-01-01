@@ -25,7 +25,7 @@ pnpm dev
 |---|---|
 | http://localhost:3000 | Painel do estabelecimento; a administração fica em `/plataforma` |
 | http://localhost:3001 | Cartões do cliente |
-| http://localhost:4000/v1/docs | Documentação da API (não existe em produção) |
+| http://localhost:4000/v1/docs | Documentação da API (só em desenvolvimento) |
 
 `pnpm db:start` também aplica as migrations ao subir. Os dados ficam em `.dev/postgres`.
 

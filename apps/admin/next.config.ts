@@ -18,6 +18,8 @@ const config: NextConfig = {
     source: '/:path*',
     headers: [
       { key: 'Content-Security-Policy', value: csp },
+      // O mesmo valor da API. Em http, como no desenvolvimento, o navegador ignora.
+      { key: 'Strict-Transport-Security', value: 'max-age=31536000; includeSubDomains' },
       { key: 'X-Content-Type-Options', value: 'nosniff' },
       { key: 'Referrer-Policy', value: 'strict-origin-when-cross-origin' },
       { key: 'Permissions-Policy', value: 'camera=(self), microphone=(), geolocation=(), nfc=()' },

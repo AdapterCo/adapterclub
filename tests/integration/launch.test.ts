@@ -121,6 +121,12 @@ describe('staging', () => {
     expect(logs).not.toContain(phone);
   });
 
+  it('documentação da API não fica na internet', async () => {
+    for (const path of ['docs', 'docs-json', 'docs-yaml']) {
+      expect((await fetch(`${api.base}/${path}`)).status, path).toBe(200);
+      expect((await fetch(`${base}/${path}`)).status, path).toBe(404);
+    }
+  });
   it('métricas exigem a chave e não levam dados pessoais nem ids', async () => {
     const get = (token?: string) => fetch(`${base}/health/metrics`, { headers: token ? { Authorization: `Bearer ${token}` } : {} });
     expect((await get()).status).toBe(401);

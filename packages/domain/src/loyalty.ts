@@ -162,20 +162,25 @@ async function visitLimit(tx: Tx, customer: tenant_customers, accountId: string,
   const now = Date.now();
   if (now - customer.joined_at.getTime() < rules.minMembershipDays * 86_400_000) return 'Cliente ainda não completou o tempo mínimo de cadastro.';
   if (rules.minIntervalMinutes) {
-    const recent = await tx.benefit_ledger.findFirst({
-      where: { account_id: accountId, type: 'issue', created_at: { gt: new Date(now - rules.minIntervalMinutes * 60_000) } },
-    });
-    if (recent) return 'Já houve carimbo dentro do intervalo mínimo entre visitas.';
+    // Carimbo estornado não conta: a venda corrigida precisa poder carimbar de novo.
+    const recent = await tx.$queryRaw<unknown[]>`
+      SELECT 1 FROM benefit_ledger e
+      WHERE e.account_id = ${accountId}::uuid AND e.type = 'issue' AND e.created_at > ${new Date(now - rules.minIntervalMinutes * 60_000)}
+        AND NOT EXISTS (SELECT 1 FROM benefit_ledger r WHERE r.tenant_id = e.tenant_id AND r.idempotency_key = 'reverse:stamp:' || e.id) LIMIT 1`;
+    if (recent.length) return 'Já houve carimbo dentro do intervalo mínimo entre visitas.';
   }
   if (rules.maxStampsPerDay === null) return rules.stampsPerVisit;
   const left = rules.maxStampsPerDay - (await issuedToday(tx, accountId, timezone));
   return left <= 0 ? 'Limite de carimbos por dia atingido.' : Math.min(left, rules.stampsPerVisit);
 }
+/** Emitido hoje, menos o que já foi estornado dessas mesmas emissões. */
 export async function issuedToday(tx: Tx, accountId: string, timezone: string) {
   const [today] = await tx.$queryRaw<{ total: number }[]>`
-    SELECT coalesce(sum(quantity), 0)::float8 AS total FROM benefit_ledger
-    WHERE account_id = ${accountId}::uuid AND type = 'issue'
-      AND created_at >= date_trunc('day', now() AT TIME ZONE ${timezone}) AT TIME ZONE ${timezone}`;
+    SELECT coalesce(sum(e.quantity + coalesce(r.quantity, 0) - coalesce(l.reversed, 0)), 0)::float8 AS total FROM benefit_ledger e
+    LEFT JOIN benefit_ledger r ON r.tenant_id = e.tenant_id AND r.idempotency_key = 'reverse:stamp:' || e.id
+    LEFT JOIN benefit_lots l ON l.tenant_id = e.tenant_id AND l.ledger_entry_id = e.id
+    WHERE e.account_id = ${accountId}::uuid AND e.type = 'issue'
+      AND e.created_at >= date_trunc('day', now() AT TIME ZONE ${timezone}) AT TIME ZONE ${timezone}`;
   return today!.total;
 }
 

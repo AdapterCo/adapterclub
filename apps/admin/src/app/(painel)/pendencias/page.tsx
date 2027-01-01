@@ -12,6 +12,7 @@ const ALERT: Record<AlertKind, (a: ReviewAlert) => string> = {
   frequent_visits: (a) => `${count(a)} visitas em 24 horas para o mesmo cliente`, manual_accrual: (a) => `${count(a)} créditos manuais em 24 horas para o mesmo cliente`,
   bulk_adjustments: (a) => `${count(a)} ajustes em 24 horas pela mesma pessoa da equipe`, repeated_redemptions: (a) => `${count(a)} resgates em 24 horas pelo mesmo cliente`,
   self_referral: (a) => (a.data.reason === 'repeated_account' ? 'Indicou alguém que já tinha participado do clube' : 'Indicou uma conta com os mesmos dados'), referral_burst: (a) => `${count(a)} cadastros em 24 horas pelo mesmo link de indicação`,
+  device_change: () => 'Cartão passou para outro celular. Confirme com o cliente se foi ele que pediu',
 };
 
 function Alerts() {
@@ -32,7 +33,7 @@ function Alerts() {
       <ul>
         {data?.map((a) => (
           <li key={a.id} className="grid gap-2 border-t border-line py-3">
-            <span><strong>{ALERT[a.kind](a)}</strong><span className="block text-sm text-muted">{a.customer && <Link href={`/clientes/${a.customer.id}`}>{a.customer.name}</Link>}{a.staff}, {formatDateTime(a.createdAt, active.timezone)}{a.note && `. ${a.note}`}</span></span>
+            <span><strong>{ALERT[a.kind](a)}</strong><span className="block text-sm text-muted">{a.customer && <Link href={`/clientes/${a.customer.id}`}>{a.customer.name}</Link>}{a.customer && a.staff && ', por '}{a.staff}, {formatDateTime(a.createdAt, active.timezone)}{a.note && `. ${a.note}`}</span></span>
             {a.status === 'open' && <span className="flex flex-wrap gap-3"><Button tone="secondary" onClick={() => start(a, 'dismissed')}>Está tudo certo</Button><Button tone="danger" onClick={() => start(a, 'confirmed')}>Confirmar irregularidade</Button></span>}
           </li>
         ))}

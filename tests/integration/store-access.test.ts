@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { DEFAULT_REFERRAL_RULES } from '@club/contracts';
 import { dispatchMessages, SimulatedWhatsApp } from '@club/domain';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { cleanup } from '../../apps/worker/src/jobs.ts';
 import { type Api, CARD, type Http, ok, type Shop, startApi } from '../support.ts';
 
 let api: Api;
@@ -185,6 +186,50 @@ describe('trocar de aparelho', () => {
     const audit = await api.sql(`SELECT data FROM audit_logs WHERE action = 'customer.device_changed' AND resource_id = $1`, [old.cardId]);
     expect(audit).toHaveLength(1);
     expect(JSON.stringify(audit)).not.toContain(old.phone);
+  });
+  it('cada troca vira um alerta com o cliente e quem liberou', async () => {
+    const s = await api.shop('Alerta de troca');
+    const clerk = await api.staff(s.http, { role: 'attendant', allUnits: true });
+    const c = await newcomer(s);
+    const swap = async () => {
+      const phone = api.http(CARD);
+      ok(await join(phone, s.code, c.phone));
+      const { deviceRequestId } = ok(await clerk.http.post('/tenant/customers/identify', { code: ok(await ask(phone, c.phone, s)).code }));
+      ok(await clerk.http.post(`/tenant/device-requests/${deviceRequestId}/approve`));
+    };
+    await swap();
+    const alerts = async () => ok(await s.http.get('/tenant/alerts'));
+    expect(await alerts()).toMatchObject([{ kind: 'device_change', status: 'open', customer: { id: c.cardId }, staff: 'Pessoa Equipe' }]);
+    // A segunda troca no mesmo dia não se esconde atrás da primeira.
+    await swap();
+    expect(await alerts()).toHaveLength(2);
+    expect((await clerk.http.get('/tenant/alerts')).status).toBe(403);
+  });
+  it('cadastro recusado e aparelho abandonado não deixam identidade solta', async () => {
+    const people = async () => (await api.sql('SELECT count(*)::int AS n FROM customers'))[0].n as number;
+    const c = await newcomer();
+    const before = await people();
+    await api.sql(`CREATE FUNCTION recusa() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'falha simulada'; END $$`);
+    await api.sql('CREATE TRIGGER recusa BEFORE INSERT ON tenant_customers FOR EACH ROW EXECUTE FUNCTION recusa()');
+    try {
+      expect((await join(api.http(CARD), shop.code, api.newPhone())).status).toBe(500);
+    } finally {
+      await api.sql('DROP TRIGGER recusa ON tenant_customers');
+      await api.sql('DROP FUNCTION recusa()');
+    }
+    expect(await people()).toBe(before);
+    const waiting = api.http(CARD);
+    ok(await join(waiting, shop.code, c.phone));
+    expect(await people()).toBe(before + 1);
+    // Recente: ainda pode ser liberado pela loja.
+    expect((await cleanup(api.db)).devices).toBe(0);
+    await api.sql(`UPDATE customers SET created_at = now() - interval '31 days'`);
+    expect((await cleanup(api.db)).devices).toBeGreaterThan(0);
+    ok(await c.http.get(`/me/cards/${c.cardId}`));
+    expect(await api.sql('SELECT 1 FROM customers c WHERE NOT EXISTS (SELECT 1 FROM tenant_customers t WHERE t.customer_id = c.id) AND NOT EXISTS (SELECT 1 FROM device_requests r WHERE r.customer_id = c.id)')).toEqual([]);
+    // O aparelho abandonado volta e recebe outra identidade.
+    ok(await join(waiting, shop.code, c.phone));
+    ok(await ask(waiting, c.phone));
   });
   it('código de pedido não confirma cliente ainda não confirmado', async () => {
     const c = await newcomer();

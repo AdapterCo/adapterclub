@@ -81,6 +81,29 @@ describe('outbox', () => {
   });
 });
 
+describe('evento que falha no banco', () => {
+  it('é reagendado sozinho e não segura os outros', async () => {
+    const [bad, good] = [await api.shop('Evento ruim'), await api.shop('Evento bom')];
+    await relayOutbox(api.db, {}, async () => undefined);
+    await api.sql(`CREATE FUNCTION recusa() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'falha simulada'; END $$`);
+    await api.sql(`CREATE TRIGGER recusa BEFORE UPDATE ON outbox_events FOR EACH ROW WHEN (NEW.status = 'published' AND NEW.tenant_id = '${bad.tenantId}') EXECUTE FUNCTION recusa()`);
+    try {
+      await api.member(bad.code);
+      await api.member(good.code);
+      const result = await relayOutbox(api.db, {}, async () => undefined);
+      expect(result.failed).toBeGreaterThan(0);
+      expect(result.published).toBeGreaterThan(0);
+      expect(await api.sql(`SELECT 1 FROM outbox_events WHERE tenant_id = $1 AND status = 'pending'`, [good.tenantId])).toEqual([]);
+      const stuck = await api.sql(`SELECT attempts, available_at > now() AS later FROM outbox_events WHERE tenant_id = $1 AND status = 'pending'`, [bad.tenantId]);
+      expect(stuck.length).toBeGreaterThan(0);
+      for (const e of stuck) expect(e).toEqual({ attempts: 1, later: true });
+    } finally {
+      await api.sql('DROP TRIGGER recusa ON outbox_events');
+      await api.sql('DROP FUNCTION recusa()');
+    }
+  });
+});
+
 describe('limpeza', () => {
   it('remove só dados técnicos vencidos', async () => {
     await api.customer();

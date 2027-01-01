@@ -4,7 +4,7 @@ import hooks from 'eslint-plugin-react-hooks';
 import ts from 'typescript-eslint';
 
 export default ts.config(
-  { ignores: ['**/dist/**', '**/.next*/**', '**/generated/**', '**/next-env.d.ts', '.dev/**', 'test-results/**', 'playwright-report/**'] },
+  { ignores: ['**/dist/**', '**/.next*/**', '**/generated/**', '**/next-env.d.ts', '.dev/**', 'test-results/**', 'playwright-report/**', 'brag-output*/**', 'plano-de-vendas-club/**'] },
   js.configs.recommended,
   ...ts.configs.recommendedTypeChecked,
   {

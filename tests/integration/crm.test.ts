@@ -174,12 +174,19 @@ describe('privacidade', () => {
     expect((await remove()).body.code).toBe('CUSTOMER_BUSY');
     ok(await shop.http.post(`/tenant/purchases/${open.id}/cancel`));
     const total = (await api.sql('SELECT sum(quantity)::int AS n FROM benefit_ledger WHERE tenant_id = $1', [shop.tenantId]))[0].n;
+    expect(await api.sql(`SELECT 1 FROM idempotency_records WHERE tenant_id = $1 AND response::text LIKE '%Zuleica%'`, [shop.tenantId])).not.toEqual([]);
     ok(await remove());
     expect((await remove()).body.code).toBe('CUSTOMER_ANONYMIZED');
 
     const [row] = await api.sql('SELECT * FROM tenant_customers WHERE id = $1', [member.cardId]);
     expect(row).toMatchObject({ name: 'Cliente removido', phone: null, email: null, customer_id: null, status: 'inactive' });
     expect(row.phone_guard).not.toContain(member.phone.slice(-8));
+    // Nenhuma tabela desta empresa guarda o nome ou o celular, nem nas respostas de operações repetíveis.
+    const tables = await api.sql(`SELECT table_name AS t FROM information_schema.columns WHERE table_schema = 'public' AND column_name = 'tenant_id'`);
+    for (const { t } of tables) {
+      const left = await api.sql(`SELECT 1 FROM "${t}" x WHERE tenant_id = $1 AND (x::text LIKE '%Zuleica%' OR x::text LIKE $2)`, [shop.tenantId, `%${member.phone.slice(-8)}%`]);
+      expect(left, t).toEqual([]);
+    }
     expect(await api.sql(`SELECT 1 FROM privacy_requests WHERE tenant_customer_id = $1 AND (status = 'open' OR details <> '')`, [member.cardId])).toEqual([]);
     expect((await api.sql('SELECT sum(quantity)::int AS n FROM benefit_ledger WHERE tenant_id = $1', [shop.tenantId]))[0].n).toBe(total);
     expect(ok(await shop.http.get('/tenant/customers')).items.map((c: any) => c.name)).toEqual(['Amigo']);

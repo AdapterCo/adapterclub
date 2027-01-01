@@ -33,12 +33,12 @@ export const emit = (tx: Tx, tenantId: string, type: string, payload: Prisma.Inp
 /** Sem 0/O/1/I/L: o atendente digita sem ambiguidade. */
 export const shortCode = (length: number) => Array.from({ length }, () => 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'[randomInt(31)]).join('');
 
-/** Abre um alerta para revisão humana, no máximo um por caso e por dia. Não bloqueia a operação. */
-export const flag = (tx: Tx, tenantId: string, kind: AlertKind, about: { customerId?: string; staffId?: string; data?: Prisma.InputJsonObject }) =>
+/** Abre um alerta para revisão humana, no máximo um por caso e por dia, ou um por `key`. Não bloqueia a operação. */
+export const flag = (tx: Tx, tenantId: string, kind: AlertKind, about: { customerId?: string; staffId?: string; key?: string; data?: Prisma.InputJsonObject }) =>
   tx.review_alerts.createMany({
     data: {
       tenant_id: tenantId, kind, tenant_customer_id: about.customerId ?? null, staff_id: about.staffId ?? null, data: about.data ?? {},
-      dedupe_key: `${kind}:${about.customerId ?? about.staffId}:${new Date().toISOString().slice(0, 10)}`,
+      dedupe_key: about.key ? `${kind}:${about.key}` : `${kind}:${about.customerId ?? about.staffId}:${new Date().toISOString().slice(0, 10)}`,
     },
     skipDuplicates: true,
   });

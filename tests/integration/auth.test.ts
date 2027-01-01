@@ -55,6 +55,37 @@ describe('operador', () => {
     for (let i = 0; i < 11; i++) statuses.push((await http.post('/auth/staff/login', { email: 'alvo@exemplo.test', password: 'errada' })).status);
     expect(statuses.at(-1)).toBe(429);
   });
+  it('quem erra a senha em outra rede não tranca o dono', async () => {
+    const { email } = await api.owner('Trancada');
+    // Dez erros, como se viessem de outra rede; o dono está nesta.
+    const { loginLimit } = await import('../../apps/api/src/core.ts');
+    for (let i = 0; i < 10; i++) await loginLimit(api.db, email, '203.0.113.7');
+    await expect(loginLimit(api.db, email, '203.0.113.7')).rejects.toMatchObject({ status: 429 });
+    ok(await api.http(ADMIN).post('/auth/staff/login', { email, password: PASSWORD }));
+    // Espalhar por muitas redes ainda encontra um limite.
+    const spread = Array.from({ length: 100 }, (_, i) => loginLimit(api.db, email, `198.51.100.${i}`));
+    expect((await Promise.allSettled(spread)).filter((r) => r.status === 'rejected').length).toBeGreaterThan(0);
+  });
+  it('trocar a senha invalida os outros links enviados, mesmo usados ao mesmo tempo', async () => {
+    const { email } = await api.owner('Links');
+    const http = api.http(ADMIN);
+    const link = async () => {
+      const before = api.messages.last(email);
+      ok(await http.post('/auth/staff/password/forgot', { email }));
+      await vi.waitFor(() => expect(api.messages.last(email)).not.toBe(before), 5_000);
+      const m = api.messages.last(email);
+      return m?.purpose === 'password_reset' ? m.link.split('#')[1]! : '';
+    };
+    const reset = (token: string, password: string) => http.post('/auth/staff/password/reset', { token, password });
+    const [old, recent] = [await link(), await link()];
+    expect(old).not.toBe(recent);
+    ok(await reset(recent, 'senha-nova-do-dono-1'));
+    expect((await reset(old, 'senha-de-outra-pessoa')).body.code).toBe('INVALID_LINK');
+    ok(await http.post('/auth/staff/login', { email, password: 'senha-nova-do-dono-1' }));
+    const pair = [await link(), await link()];
+    const replies = await Promise.all(pair.map((t, i) => reset(t, `senha-simultanea-${i}`)));
+    expect(replies.map((r) => r.status).sort()).toEqual([200, 400]);
+  });
   it('logout revoga a sessão no servidor', async () => {
     const { http } = await api.owner('Logout');
     const token = http.cookie('club_staff')!;

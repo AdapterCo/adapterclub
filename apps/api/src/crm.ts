@@ -38,6 +38,20 @@ export const uniqueName = async <T>(run: () => Promise<T>) => {
 };
 export const json = (value: unknown) => value as Prisma.InputJsonValue;
 
+/** Troca o nome em todo objeto que representa este cliente. */
+function withoutName(value: unknown, customerId: string): unknown {
+  if (Array.isArray(value)) return value.map((v) => withoutName(v, customerId));
+  if (!value || typeof value !== 'object') return value;
+  const copy = Object.fromEntries(Object.entries(value).map(([k, v]) => [k, withoutName(v, customerId)]));
+  return copy.id === customerId && 'name' in copy ? { ...copy, name: PRIVACY_REMOVED } : copy;
+}
+/** As respostas guardadas para repetição segura também têm o nome. O registro fica: sem ele, repetir a chave refaria a operação. */
+async function forgetResponses(tx: Tx, customerId: string) {
+  const rows = await tx.$queryRaw<{ tenant_id: string; namespace: string; key: string; response: unknown }[]>`
+    SELECT tenant_id, namespace, key, response FROM idempotency_records WHERE strpos(response::text, ${customerId}) > 0`;
+  for (const { response, ...id } of rows) await tx.idempotency_records.update({ where: { tenant_id_namespace_key: id }, data: { response: json(withoutName(response, customerId)) } });
+}
+
 @ApiTags('CRM')
 @Controller('tenant/tags')
 export class TagsController {
@@ -314,6 +328,7 @@ export class CustomerCrmController {
           phone_guard: phoneGuard(this.env, ctx.tenantId, c.phone!),
         },
       });
+      await forgetResponses(tx, id);
       await audit(tx, ctx.actor, { tenantId: ctx.tenantId, action: 'customer.anonymized', resource: 'tenant_customers', resourceId: id, data: { reason } });
       return { ok: true };
     });

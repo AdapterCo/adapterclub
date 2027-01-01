@@ -1,24 +1,26 @@
 # Roteiro de lançamento
 
-Situação em 27/12/2026: o sistema está pronto para staging. **Não está pronto para produção.** Falta tudo o que está sem marca abaixo.
+Situação em 01/01/2027: o sistema roda em staging, em `club.adapterco.com.br`, só com dados fictícios. **Não está pronto para produção.** Falta tudo o que está sem marca abaixo.
 
 ## 1. Antes de qualquer cliente real
 
 Depende do proprietário:
 
-- [ ] Um e-mail real de recuperação de senha entregue pelo [SMTP](../integrations/README.md#e-mail-por-smtp). Sem SMTP a produção não inicia.
+- [x] Um e-mail real de recuperação de senha entregue pelo [SMTP](../integrations/README.md#e-mail-por-smtp). Sem SMTP a produção não inicia.
 - [ ] Revisão jurídica dos termos, do aviso de privacidade, dos prazos de retenção e do cashback. Ver [dados pessoais](../security/lgpd.md).
 - [ ] Revisão contábil do cashback.
-- [ ] Certificado de `club.adapterco.com.br` na VPS. O DNS já aponta para o Cloudflare.
-- [ ] Autorização para usar o VPS, com espaço e memória conferidos.
+- [x] `club.adapterco.com.br` no ar com https, pelo Cloudflare e pelo Traefik.
+- [x] Autorização para usar o VPS, com espaço e memória conferidos.
 - [ ] Planos, preços, dias de avaliação e de tolerância. Até lá, todas as empresas têm acesso completo.
-- [ ] Identidade visual final.
+- [x] Identidade visual, aprovada em 28/12/2026.
+- [ ] Cópia de segurança diária agendada e restaurada uma vez. O proprietário adiou em 28/12/2026.
+- [ ] Confirmação do e-mail de quem cria uma empresa. Hoje qualquer endereço é aceito.
 
 Pode ficar para depois do piloto, com o recurso desligado: WhatsApp, Apple Wallet, Google Wallet, cobrança e PDVs. Os passos de cada um estão em [integrações](../integrations/README.md).
 
 ## 2. Staging
 
-1. Coloque o projeto em um repositório Git privado e confirme que o CI passa inteiro.
+1. O repositório é público, por escolha do proprietário: nunca envie `.env`, senhas, chaves, certificados ou dados de clientes.
 2. Confirme que o CI passou e publicou as imagens.
 3. Siga o [deploy na VPS](../operations/README.md#deploy-na-vps-com-traefik), em `club.adapterco.com.br`. Use só dados fictícios.
 4. Mantenha `OTP_PROVIDER=off`. Com `EMAIL_PROVIDER=dev`, o link de recuperação aparece em `/plataforma/operacao`, só para a administração. Com `smtp`, ele vai para o e-mail da pessoa.

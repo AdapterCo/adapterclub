@@ -73,7 +73,7 @@ export type PrivacyRequestItem = {
 };
 export type OwnPrivacyRequest = Pick<PrivacyRequestItem, 'id' | 'type' | 'status' | 'response' | 'createdAt'>;
 
-export const ALERT_KINDS = ['frequent_visits', 'manual_accrual', 'bulk_adjustments', 'repeated_redemptions', 'self_referral', 'referral_burst'] as const;
+export const ALERT_KINDS = ['frequent_visits', 'manual_accrual', 'bulk_adjustments', 'repeated_redemptions', 'self_referral', 'referral_burst', 'device_change'] as const;
 export type AlertKind = (typeof ALERT_KINDS)[number];
 export const alertQuery = z.object({ status: z.enum(['open', 'confirmed', 'dismissed']).default('open') });
 export const alertResolve = z.object({ status: z.enum(['confirmed', 'dismissed']), note: text(300, 3) });

@@ -10,7 +10,7 @@
 | CSRF | Conferência de `Origin` em toda mutação |
 | Senha do operador descoberta | Verificação em duas etapas opcional; obrigatória para a administração em staging e produção ([ADR 0008](../adr/0008-preparacao-lancamento.md)) |
 | Página enviando dados a outro servidor | CSP limita as conexões à própria API |
-| Força bruta | Limites por IP, conta e telefone; OTP com tentativas limitadas; senhas em Argon2 |
+| Força bruta | Login: 10 tentativas por conta e rede, 60 por rede e 100 por conta a cada 15 minutos. Limites por IP e telefone; OTP com tentativas limitadas; senhas em Argon2 |
 | Descobrir quem tem conta | Respostas iguais em OTP e recuperação de senha. Exceção aceita: o cadastro mostra se o número já tem cartão naquele clube, com limite por IP |
 | Tomar o cartão de outra pessoa | O cartão existente só abre em outro aparelho com liberação da equipe; pedido de 10 minutos, uso único, auditado |
 | Cadastro com número alheio | Sem confirmação da loja, não usa benefícios nem recebe mensagens |

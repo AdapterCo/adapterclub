@@ -1,6 +1,6 @@
 # API
 
-Base `/v1`. O contrato completo é gerado do código em `/v1/docs`, fora de produção.
+Base `/v1`. O contrato completo é gerado do código em `/v1/docs`, só em desenvolvimento e teste.
 
 ## Convenções
 

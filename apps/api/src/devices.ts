@@ -3,7 +3,7 @@ import { Body, Controller, HttpCode, Inject, Param, Post, Req } from '@nestjs/co
 import { ApiTags } from '@nestjs/swagger';
 import { type AttendanceCustomer, customerConfirm, DEVICE_CODE_LENGTH, deviceRequest, type DeviceRequest } from '@club/contracts';
 import { Db, type Tx } from '@club/db';
-import { lockCustomer, revokePasses } from '@club/domain';
+import { flag, lockCustomer, revokePasses } from '@club/domain';
 import type { Request } from 'express';
 import QRCode from 'qrcode';
 import type { z } from 'zod';
@@ -67,6 +67,8 @@ export class DevicesController {
       const { count } = await tx.device_requests.updateMany({ where: { id, closed_at: null, expires_at: { gt: now } }, data: { closed_at: now, approved_by: ctx.staffId } });
       if (!count) throw conflict('DEVICE_REQUEST_CLOSED', 'Este pedido venceu ou já foi atendido. Peça ao cliente para gerar outro código.');
       await transferCard(tx, found.tenant_customer_id, found.customer_id, ctx.staffId, ctx.actor);
+      // Quem libera vê o código na tela do aparelho que tiver em mãos, até no próprio: toda troca vai para revisão de quem gerencia.
+      await flag(tx, ctx.tenantId, 'device_change', { customerId: found.tenant_customer_id, staffId: ctx.staffId, key: id });
       return this.attendance.view(tx, ctx, await tx.tenant_customers.findUniqueOrThrow({ where: { id: found.tenant_customer_id } }));
     });
   }

@@ -1,6 +1,6 @@
 # Operação
 
-> As imagens e o Compose local passaram no CI em 27/12/2026. O `docker-compose.prod.yml` com Traefik tem ensaio próprio no CI, mas ainda **não rodou na VPS**.
+> O `docker-compose.prod.yml` com Traefik passa no ensaio do CI e roda na VPS, em staging, desde 27/12/2026.
 
 Deploy, DNS, certificados e qualquer mudança no VPS dependem de autorização do proprietário.
 

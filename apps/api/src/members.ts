@@ -1,12 +1,13 @@
 import { assertRoom } from '@club/domain';
-import { Body, Controller, Get, Inject, Param, Patch, Post } from '@nestjs/common';
+import { Body, Controller, Get, Inject, Param, Patch, Post, Req } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
 import { effectivePermissions, type Member, memberCreate, memberUpdate, type Permission, type Role } from '@club/contracts';
 import { Db, type Tx } from '@club/db';
 import { hash as argonHash, verify as argonVerify } from '@node-rs/argon2';
+import type { Request } from 'express';
 import type { z } from 'zod';
 import { Ctx, Staff, type TenantCtx } from './access.ts';
-import { ApiException, audit, conflict, Doc, forbidden, Id, invalid, notFound, rateLimit, Zod } from './core.ts';
+import { ApiException, audit, conflict, Doc, forbidden, Id, invalid, loginLimit, notFound, rateLimit, Zod } from './core.ts';
 
 type Scope = { role: Role; allUnits: boolean; unitIds: string[]; permissions: { permission: Permission; granted: boolean }[] };
 
@@ -83,10 +84,10 @@ export class MembersController {
 
   @Staff('members.manage') @Doc('Cadastrar pessoa na equipe, com a senha inicial', { body: memberCreate })
   @Post()
-  async create(@Ctx() ctx: TenantCtx, @Body(new Zod(memberCreate)) body: z.output<typeof memberCreate>) {
+  async create(@Ctx() ctx: TenantCtx, @Req() req: Request, @Body(new Zod(memberCreate)) body: z.output<typeof memberCreate>) {
     await rateLimit(this.db, 'member-create', ctx.tenantId, 50, 86_400);
     // Mesmo limite do login: este formulário também confere senha.
-    await rateLimit(this.db, 'login-account', body.email, 10, 900);
+    await loginLimit(this.db, body.email, req.ip ?? '');
     return this.db.tenant(ctx.tenantId, async (tx) => {
       // Um cadastro por vez na empresa: sem isso, o segundo pedido não veria o primeiro e regravaria o perfil. Não bloqueia o atendimento.
       await tx.$queryRaw`SELECT id FROM tenants WHERE id = ${ctx.tenantId}::uuid FOR NO KEY UPDATE`;

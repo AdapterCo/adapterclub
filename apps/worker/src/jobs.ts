@@ -120,12 +120,16 @@ export async function relayOutbox(db: Db, subscriptions: Subscriptions, enqueue:
     let published = 0;
     let failed = 0;
     for (const e of events) {
+      // Um erro do PostgreSQL invalida a transação: sem o ponto de retorno, um evento ruim travaria a fila de todas as empresas.
+      await tx.$executeRaw`SAVEPOINT outbox_event`;
       try {
         await fanOut(tx, e);
         for (const queue of subscriptions[e.type] ?? []) await enqueue(queue, { id: e.id, tenantId: e.tenant_id, type: e.type, payload: e.payload });
         await tx.outbox_events.update({ where: { id: e.id }, data: { status: 'published', published_at: new Date() } });
+        await tx.$executeRaw`RELEASE SAVEPOINT outbox_event`;
         published++;
       } catch (error) {
+        await tx.$executeRaw`ROLLBACK TO SAVEPOINT outbox_event`;
         const attempts = e.attempts + 1;
         await tx.outbox_events.update({
           where: { id: e.id },
@@ -143,8 +147,25 @@ export async function relayOutbox(db: Db, subscriptions: Subscriptions, enqueue:
 
 const daysAgo = (days: number) => new Date(Date.now() - days * 86_400_000);
 
+/**
+ * Aparelho que digitou um número já cadastrado ganha uma identidade vazia, à espera da liberação da loja.
+ * Sem cartão, contato nem pedido aberto depois de 30 dias, ela não serve para nada: ao voltar, a pessoa recebe outra.
+ */
+const dropIdleDevices = (db: Db) => db.system(async (tx) => {
+  const idle = await tx.$queryRaw<{ id: string }[]>`
+    SELECT c.id FROM customers c WHERE c.created_at <= ${daysAgo(30)}
+      AND NOT EXISTS (SELECT 1 FROM tenant_customers t WHERE t.customer_id = c.id)
+      AND NOT EXISTS (SELECT 1 FROM customer_contacts k WHERE k.customer_id = c.id)
+      AND NOT EXISTS (SELECT 1 FROM device_requests r WHERE r.customer_id = c.id)
+    ORDER BY c.id LIMIT 1000 FOR UPDATE SKIP LOCKED`;
+  const ids = idle.map((c) => c.id);
+  await tx.auth_sessions.deleteMany({ where: { customer_id: { in: ids } } });
+  return (await tx.customers.deleteMany({ where: { id: { in: ids } } })).count;
+});
+
 /** Retenção curta de dados técnicos. Prazos sujeitos à política aprovada (docs/security). */
-export async function cleanup(db: Db) {
+export async function cleanup(db: Db): Promise<Record<string, number>> {
+  const devices = await dropIdleDevices(db);
   return db.system(async (tx) => {
     const now = new Date();
     const results = {
@@ -167,6 +188,6 @@ export async function cleanup(db: Db) {
       integrationTests: await tx.integration_events.deleteMany({ where: { test: true, received_at: { lte: daysAgo(30) } } }),
       outbox: await tx.outbox_events.deleteMany({ where: { status: 'published', published_at: { lte: daysAgo(30) } } }),
     };
-    return Object.fromEntries(Object.entries(results).map(([k, v]) => [k, v.count]));
+    return { ...Object.fromEntries(Object.entries(results).map(([k, v]) => [k, v.count])), devices };
   });
 }

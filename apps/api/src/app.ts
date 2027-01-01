@@ -127,6 +127,7 @@ export async function createApp(env: Env) {
   app.enableShutdownHooks();
 
   const document = SwaggerModule.createDocument(app, new DocumentBuilder().setTitle('Adapter Club API').setVersion('1').addCookieAuth('club_staff').addCookieAuth('club_customer', undefined, 'club_customer').addBearerAuth().build());
-  if (env.APP_ENV !== 'production') SwaggerModule.setup('v1/docs', app, document);
+  // Só no computador de quem desenvolve: staging também fica na internet.
+  if (env.APP_ENV === 'development' || env.APP_ENV === 'test') SwaggerModule.setup('v1/docs', app, document);
   return { app, log, document };
 }

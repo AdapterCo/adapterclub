@@ -12,7 +12,7 @@ import { AccessGuard, type ClubRequest, Ctx, Customer, type CustomerCtx, Public,
 import { Messenger } from './adapters.ts';
 import { smtpProblem } from './email.ts';
 import { Mfa, platformNeedsMfa } from './mfa.ts';
-import { ApiException, audit, conflict, Doc, ENV, type Env, hmac, invalid, newToken, rateLimit, sameHash, sha256, Zod } from './core.ts';
+import { ApiException, audit, conflict, Doc, ENV, type Env, hmac, invalid, loginLimit, newToken, rateLimit, sameHash, sha256, Zod } from './core.ts';
 
 type Body<S extends z.ZodType> = z.output<S>;
 
@@ -65,7 +65,7 @@ export class StaffAuthController {
   @Post('login') @HttpCode(200)
   async login(@Body(new Zod(staffLogin)) body: Body<typeof staffLogin>, @Req() req: Request, @Res({ passthrough: true }) res: Response) {
     await rateLimit(this.db, 'login-ip', req.ip ?? '', 60, 900);
-    await rateLimit(this.db, 'login-account', body.email, 10, 900);
+    await loginLimit(this.db, body.email, req.ip ?? '');
     const staff = await this.db.client.staff_users.findUnique({ where: { login: body.email } });
     const valid = await argonVerify(staff?.password_hash ?? (await DUMMY_HASH), body.password);
     if (!staff?.password_hash || !valid || staff.status !== 'active') throw badLogin();
@@ -199,13 +199,17 @@ export class StaffAuthController {
     await rateLimit(this.db, 'reset-ip', req.ip ?? '', 30, 3600);
     const password_hash = await argonHash(body.password);
     const staffId = await this.db.client.$transaction(async (tx) => {
-      const [used] = await tx.staff_tokens.updateManyAndReturn({
-        where: { token_hash: sha256(body.token), purpose: 'password_reset', used_at: null, expires_at: { gt: new Date() } },
-        data: { used_at: new Date() },
-      });
-      if (!used) throw badLink();
-      await tx.staff_users.update({ where: { id: used.staff_id }, data: { password_hash } });
-      return used.staff_id;
+      const link = await tx.staff_tokens.findFirst({ where: { token_hash: sha256(body.token), purpose: 'password_reset' } });
+      if (!link) throw badLink();
+      // Uma troca por vez na conta: dois links diferentes, usados juntos, não valem os dois.
+      await tx.$queryRaw`SELECT id FROM staff_users WHERE id = ${link.staff_id}::uuid FOR UPDATE`;
+      const now = new Date();
+      const { count } = await tx.staff_tokens.updateMany({ where: { id: link.id, used_at: null, expires_at: { gt: now } }, data: { used_at: now } });
+      if (!count) throw badLink();
+      // Os outros links já enviados deixam de valer.
+      await tx.staff_tokens.updateMany({ where: { staff_id: link.staff_id, purpose: 'password_reset', used_at: null }, data: { used_at: now } });
+      await tx.staff_users.update({ where: { id: link.staff_id }, data: { password_hash } });
+      return link.staff_id;
     });
     await this.sessions.revokeStaff(staffId);
     await this.db.system((tx) => audit(tx, { type: 'staff', id: staffId, requestId: req.requestId }, { action: 'staff.password_reset', resource: 'staff_users', resourceId: staffId }));
